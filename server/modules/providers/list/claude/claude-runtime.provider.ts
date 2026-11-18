@@ -30,6 +30,7 @@ import {
   CLAUDE_ULTRACODE_EFFORT
 } from '@/modules/providers/list/claude/claude-models.provider.js';
 import { resolveClaudeCodeExecutablePath } from '@/shared/claude-cli-path.js';
+import { resolveLocalProjectPath } from '@/shared/shared-project-paths.js';
 import { askClaudeSideQuestion } from '@/modules/providers/list/claude/claude-side-question.provider.js';
 import {
   createNotificationEvent,
@@ -1296,7 +1297,7 @@ async function queryClaudeSDK(
     if (turnCompleteSent) {
       return false;
     }
-    const [steerMessage] = await buildPromptMessages(steerCommand, images, files, options.cwd);
+    const [steerMessage] = await buildPromptMessages(steerCommand, images, files, runCwd);
     // Reading attachments takes a moment; the turn may have ended meanwhile.
     if (turnCompleteSent || !steerMessage) {
       return false;
@@ -1311,7 +1312,12 @@ async function queryClaudeSDK(
     return pushed;
   };
 
+  // A project synced from another device may carry that device's path; run in
+  // this device's copy of it instead.
+  let runCwd = options.cwd;
+
   try {
+    runCwd = resolveLocalProjectPath(options.cwd);
     const resolvedModel = await context.resolveResumeModel(sessionId, options.model);
     let effortModels: ProviderModelsDefinition = CLAUDE_PREDEFINED_MODELS;
     try {
@@ -1322,12 +1328,13 @@ async function queryClaudeSDK(
 
     const sdkOptions = mapCliOptionsToSDK({
       ...options,
+      cwd: runCwd,
       providerSessionId,
       model: resolvedModel || options.model,
       effortModels,
     });
 
-    const mcpServers = await loadMcpConfig(options.cwd);
+    const mcpServers = await loadMcpConfig(runCwd);
     if (mcpServers) {
       sdkOptions.mcpServers = mcpServers;
     }
@@ -1341,7 +1348,7 @@ async function queryClaudeSDK(
     // Every turn uses streaming input so stdin stays open past the turn's
     // `result`. The message list is reusable, but each query attempt needs its
     // own stream because an async generator cannot be replayed once consumed.
-    const promptMessages = await buildPromptMessages(command, options.images, options.files, options.cwd);
+    const promptMessages = await buildPromptMessages(command, options.images, options.files, runCwd);
 
     sdkOptions.hooks = {
       Notification: [{
@@ -1620,7 +1627,7 @@ async function queryClaudeSDK(
     };
 
     // Process streaming messages
-    console.log('Starting async generator loop for session:', capturedSessionId || 'NEW', 'cwd:', options.cwd || process.cwd());
+    console.log('Starting async generator loop for session:', capturedSessionId || 'NEW', 'cwd:', runCwd || process.cwd());
     for await (const rawMessage of queryInstance) {
       const message = rawMessage as AnyRecord;
       // Capture session ID from first message
@@ -1803,7 +1810,7 @@ async function queryClaudeSDK(
     // Complete
 
   } catch (error) {
-    console.error('SDK query error (cwd:', options.cwd || process.cwd(), '):', error);
+    console.error('SDK query error (cwd:', runCwd || process.cwd(), '):', error);
 
     // Clean up session on error — only while this run still owns the map entry
     // (a superseding run may have replaced it).
