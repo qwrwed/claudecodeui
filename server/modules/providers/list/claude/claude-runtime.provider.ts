@@ -1620,7 +1620,7 @@ async function queryClaudeSDK(
     };
 
     // Process streaming messages
-    console.log('Starting async generator loop for session:', capturedSessionId || 'NEW');
+    console.log('Starting async generator loop for session:', capturedSessionId || 'NEW', 'cwd:', options.cwd || process.cwd());
     for await (const rawMessage of queryInstance) {
       const message = rawMessage as AnyRecord;
       // Capture session ID from first message
@@ -1803,7 +1803,7 @@ async function queryClaudeSDK(
     // Complete
 
   } catch (error) {
-    console.error('SDK query error:', error);
+    console.error('SDK query error (cwd:', options.cwd || process.cwd(), '):', error);
 
     // Clean up session on error — only while this run still owns the map entry
     // (a superseding run may have replaced it).
