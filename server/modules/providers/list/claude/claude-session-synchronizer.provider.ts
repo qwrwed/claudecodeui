@@ -9,6 +9,7 @@ import {
   findFilesRecursivelyCreatedAfter,
   normalizeSessionName,
   readFileTimestamps,
+  readLastJsonlTimestamp,
 } from '@/shared/utils.js';
 import type { IProviderSessionSynchronizer } from '@/shared/interfaces.js';
 
@@ -17,6 +18,11 @@ type ParsedSession = {
   projectPath: string;
   sessionName?: string;
 };
+
+/** A user or assistant turn: the entries that mark a session as last used. */
+function isClaudeMessage(entry: Record<string, unknown>): boolean {
+  return entry.type === 'user' || entry.type === 'assistant';
+}
 
 /**
  * Session indexer for Claude transcript artifacts.
@@ -71,7 +77,7 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
         parsed.projectPath,
         parsed.sessionName,
         timestamps.createdAt,
-        timestamps.updatedAt,
+        (await readLastJsonlTimestamp(filePath, isClaudeMessage)) ?? timestamps.updatedAt,
         filePath
       );
       processed += 1;
@@ -104,7 +110,7 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
       parsed.projectPath,
       parsed.sessionName,
       timestamps.createdAt,
-      timestamps.updatedAt,
+      (await readLastJsonlTimestamp(filePath, isClaudeMessage)) ?? timestamps.updatedAt,
       filePath
     );
   }
