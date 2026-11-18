@@ -47,10 +47,13 @@ test('resolveLocalProjectPath uses the mapped copy when the recorded folder is m
   assert.equal(resolved, '/home/user/work/app');
 });
 
-test('resolveLocalProjectPath names the folder when no copy exists here', () => {
+test('resolveLocalProjectPath runs in the home folder when no copy exists here', () => {
   const mapFile = writeMapFile();
-  assert.throws(
-    () => resolveLocalProjectPath('D:\\', { mapFile, device: 'here', existsSync: () => false }),
-    /Project folder D:\\ is not on this machine/,
-  );
+  const resolved = resolveLocalProjectPath('D:\\', {
+    mapFile,
+    device: 'here',
+    homeDir: '/home/user',
+    existsSync: () => false,
+  });
+  assert.equal(resolved, '/home/user');
 });

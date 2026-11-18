@@ -24,6 +24,7 @@ export type SharedProjectPathDependencies = {
   mapFile?: string | null;
   device?: string;
   existsSync?: (p: string) => boolean;
+  homeDir?: string;
 };
 
 function defaultMapFile(): string | null {
@@ -100,9 +101,8 @@ export function mapSharedProjectPath(value: string, deps: SharedProjectPathDepen
 }
 
 /**
- * Returns the folder to run in: `cwd` when it exists here, else its mapped copy.
- * Throws a message naming the folder when neither exists, so the user sees that
- * instead of the SDK's spawn error.
+ * Returns the folder to run in: `cwd` when it exists here, else its mapped copy,
+ * else the home folder, where a shell session on this machine starts.
  */
 export function resolveLocalProjectPath(cwd: string | undefined, deps: SharedProjectPathDependencies = {}): string | undefined {
   if (!cwd) {
@@ -116,9 +116,7 @@ export function resolveLocalProjectPath(cwd: string | undefined, deps: SharedPro
   if (mapped && exists(mapped)) {
     return mapped;
   }
-  throw new Error(
-    mapped
-      ? `Project folder ${cwd} is not on this machine, and its copy here, ${mapped}, does not exist.`
-      : `Project folder ${cwd} is not on this machine, and project-paths.json maps it to no folder here.`,
-  );
+  const home = deps.homeDir ?? os.homedir();
+  console.warn(`[projects] ${cwd} has no copy on this machine; running in ${home}`);
+  return home;
 }
