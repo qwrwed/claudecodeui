@@ -35,12 +35,12 @@ test('readLastJsonlTimestamp finds a timestamp behind more than one read chunk, 
 
 test('readLastJsonlTimestamp skips timestamped lines the filter rejects', async () => {
   const file = writeJsonl([
-    JSON.stringify({ timestamp: '2026-04-19T15:08:10.945Z', type: 'response_item', payload: { type: 'message' } }),
-    JSON.stringify({ timestamp: '2026-11-18T10:39:40.154Z', type: 'event_msg', payload: { type: 'thread_settings_applied' } }),
+    JSON.stringify({ timestamp: '2026-01-05T09:00:00.000Z', type: 'response_item', payload: { type: 'message' } }),
+    JSON.stringify({ timestamp: '2026-01-06T12:00:00.000Z', type: 'event_msg', payload: { type: 'thread_settings_applied' } }),
   ]);
   const isMessage = (entry: Record<string, unknown>) =>
     entry.type === 'response_item' && (entry.payload as { type?: unknown }).type === 'message';
-  assert.equal(await readLastJsonlTimestamp(file, isMessage), '2026-04-19T15:08:10.945Z');
+  assert.equal(await readLastJsonlTimestamp(file, isMessage), '2026-01-05T09:00:00.000Z');
 });
 
 test('readLastJsonlTimestamp returns undefined when no line has a timestamp or the file is missing', async () => {

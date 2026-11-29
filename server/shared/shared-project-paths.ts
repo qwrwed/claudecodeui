@@ -94,7 +94,7 @@ export function mapSharedProjectPath(value: string, deps: SharedProjectPathDepen
   }
   let base = local.path;
   if (base.length === 2 && base[1] === ':') {
-    base += '\\'; // "G:" alone means the current folder on G:, not its root
+    base += '\\'; // "D:" alone means the current folder on D:, not its root
   }
   const api = isWindowsPath(base) ? path.win32 : path.posix;
   return api.join(base, ...parts);
