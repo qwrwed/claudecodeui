@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 
+import { renameSession as renameClaudeSession } from '@anthropic-ai/claude-agent-sdk';
+
 import { projectsDb, sessionsDb } from '@/modules/database/index.js';
 import { broadcastSessionUpserted, chatRunRegistry } from '@/modules/websocket/index.js';
 import { providerRegistry } from '@/modules/providers/provider.registry.js';
@@ -937,8 +939,12 @@ export const sessionsService = {
 
   /**
    * Renames one session by id without requiring the caller to pass provider.
+   *
+   * A Claude session is also renamed in Claude Code itself (the `custom-title`
+   * entry its `/rename` writes), so the terminal's `/resume` list shows the
+   * same name and the indexer, which reads Claude's title, keeps it.
    */
-  renameSessionById(sessionId: string, summary: string): { sessionId: string; summary: string } {
+  async renameSessionById(sessionId: string, summary: string): Promise<{ sessionId: string; summary: string }> {
     const session = sessionsDb.getSessionById(sessionId);
     if (!session) {
       throw new AppError(`Session "${sessionId}" was not found.`, {
@@ -947,6 +953,9 @@ export const sessionsService = {
       });
     }
 
+    if (session.provider === 'claude' && session.provider_session_id) {
+      await renameClaudeSession(session.provider_session_id, summary);
+    }
     sessionsDb.updateSessionCustomName(sessionId, summary);
     return { sessionId, summary };
   },

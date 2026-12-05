@@ -1936,6 +1936,108 @@ test('synchronizeFile uses ai-title from JSONL when no DB custom_name exists', {
   }
 });
 
+test('synchronizeFile files a session under the folder its last /cd moved it to', { concurrency: false }, async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'claude-sync-relocated-'));
+  const workspacePath = path.join(tmp, 'workspace');
+  await mkdir(workspacePath, { recursive: true });
+  const restoreHomeDir = patchHomeDir(tmp);
+
+  try {
+    await mkdir(path.join(tmp, '.claude'), { recursive: true });
+    await writeSessionJsonl(workspacePath, 'test-session-1.jsonl', [
+      JSON.stringify({ type: 'relocated', relocatedCwd: '/workspace/first-move', sessionId: 'test-session-1' }),
+      JSON.stringify({ type: 'relocated', relocatedCwd: '/workspace/other', sessionId: 'another-session' }),
+      JSON.stringify({ type: 'relocated', relocatedCwd: '/workspace/moved', sessionId: 'test-session-1' }),
+    ]);
+
+    await withIsolatedDatabase(async () => {
+      const result = await new ClaudeSessionSynchronizer().synchronizeFile(
+        path.join(workspacePath, 'test-session-1.jsonl'),
+      );
+
+      assert.ok(result, 'synchronizeFile should return a session id');
+      assert.equal(sessionsDb.getSessionById(result!)?.project_path, '/workspace/moved');
+    });
+  } finally {
+    restoreHomeDir();
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('synchronizeFile takes the folder and title from Claude Code\'s own session lookup', { concurrency: false }, async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'claude-sync-sdkinfo-'));
+  const configDir = path.join(tmp, '.claude');
+  const sessionId = '0f0e0d0c-0b0a-4908-8706-050403020100';
+  const projectDir = path.join(configDir, 'projects', '-workspace-demo');
+  await mkdir(projectDir, { recursive: true });
+  const restoreHomeDir = patchHomeDir(tmp);
+  const previousConfigDir = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = configDir;
+
+  try {
+    const filePath = path.join(projectDir, `${sessionId}.jsonl`);
+    await writeFile(filePath, [
+      JSON.stringify({
+        parentUuid: null,
+        isSidechain: false,
+        type: 'user',
+        message: { role: 'user', content: 'first prompt' },
+        uuid: 'a0000000-0000-4000-8000-000000000001',
+        timestamp: '2026-07-10T00:00:00.000Z',
+        cwd: '/workspace/demo',
+        sessionId,
+      }),
+      JSON.stringify({ type: 'custom-title', customTitle: 'Old name', sessionId }),
+      JSON.stringify({ type: 'relocated', relocatedCwd: '/workspace/moved', sessionId }),
+      JSON.stringify({ type: 'custom-title', customTitle: 'Renamed in the terminal', sessionId }),
+      '',
+    ].join('\n'), 'utf8');
+
+    await withIsolatedDatabase(async () => {
+      // A name CloudCLI stored earlier must not outlive a later rename in Claude.
+      sessionsDb.createSession(sessionId, 'claude', '/workspace/demo', 'Old name', undefined, undefined, filePath);
+      const result = await new ClaudeSessionSynchronizer().synchronizeFile(filePath);
+
+      assert.ok(result, 'synchronizeFile should return a session id');
+      const session = sessionsDb.getSessionById(result!);
+      assert.equal(session?.custom_name, 'Renamed in the terminal');
+      assert.equal(session?.project_path, '/workspace/moved');
+    });
+  } finally {
+    if (previousConfigDir === undefined) {
+      delete process.env.CLAUDE_CONFIG_DIR;
+    } else {
+      process.env.CLAUDE_CONFIG_DIR = previousConfigDir;
+    }
+    restoreHomeDir();
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('synchronizeFile files a session that was never moved under its first cwd', { concurrency: false }, async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'claude-sync-unmoved-'));
+  const workspacePath = path.join(tmp, 'workspace');
+  await mkdir(workspacePath, { recursive: true });
+  const restoreHomeDir = patchHomeDir(tmp);
+
+  try {
+    await mkdir(path.join(tmp, '.claude'), { recursive: true });
+    await writeSessionJsonl(workspacePath, 'test-session-1.jsonl', []);
+
+    await withIsolatedDatabase(async () => {
+      const result = await new ClaudeSessionSynchronizer().synchronizeFile(
+        path.join(workspacePath, 'test-session-1.jsonl'),
+      );
+
+      assert.ok(result, 'synchronizeFile should return a session id');
+      assert.equal(sessionsDb.getSessionById(result!)?.project_path, '/workspace/demo');
+    });
+  } finally {
+    restoreHomeDir();
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
 test('synchronizeFile uses custom-title from JSONL when no DB custom_name and no ai-title', { concurrency: false }, async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'claude-sync-customtitle-'));
   const workspacePath = path.join(tmp, 'workspace');

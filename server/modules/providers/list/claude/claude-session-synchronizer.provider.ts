@@ -2,6 +2,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 
+import { getSessionInfo, type SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk';
+
 import { sessionsDb } from '@/modules/database/index.js';
 import {
   buildLookupMap,
@@ -141,6 +143,21 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
       return null;
     }
 
+    // Claude Code's own session lookup decides the folder and title, so the
+    // list follows the same rules as its `/resume` picker (a `/cd` move, a
+    // `/rename`, its generated title) instead of a re-derivation of them.
+    const claudeInfo = await this.readClaudeSessionInfo(parsed.sessionId);
+    if (claudeInfo?.cwd) {
+      parsed.projectPath = claudeInfo.cwd;
+    } else {
+      // Claude could not describe the session (no conversation in it yet):
+      // fall back to the transcript's own record of a `/cd` move.
+      const relocatedCwd = await this.findLastRelocatedCwd(filePath, parsed.sessionId);
+      if (relocatedCwd) {
+        parsed.projectPath = relocatedCwd;
+      }
+    }
+
     // A transcript a session's context was cleared off stays on disk as an
     // earlier part of that conversation. Re-indexing it would list it as a
     // session of its own — and for a session discovered from disk, whose app
@@ -151,6 +168,16 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
       // yet, and the history reader needs it to show that part.
       sessionsDb.recordSupersededTranscriptPath(parsed.sessionId, this.provider, filePath);
       return null;
+    }
+
+    // Claude's own title: a `/rename` (CloudCLI renames write one too), else
+    // its generated summary or first prompt.
+    const claudeTitle = claudeInfo?.customTitle?.trim() || claudeInfo?.summary?.trim();
+    if (claudeTitle) {
+      return {
+        ...parsed,
+        sessionName: normalizeSessionName(claudeTitle, 'Untitled Claude Session'),
+      };
     }
 
     // App-created sessions are keyed by an app id, so disk-discovered provider
@@ -174,6 +201,59 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
       ...parsed,
       sessionName: normalizeSessionName(sessionName, 'Untitled Claude Session'),
     };
+  }
+
+  /**
+   * Claude Code's own description of a session (folder, titles), or undefined
+   * when it has none or the lookup fails, so sync can continue.
+   */
+  private async readClaudeSessionInfo(sessionId: string): Promise<SDKSessionInfo | undefined> {
+    try {
+      return await getSessionInfo(sessionId);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Returns the folder of the session's last `relocated` entry, which `/cd`
+   * writes, or undefined when it has none.
+   *
+   * Returns undefined on a missing or unreadable file so sync can continue.
+   */
+  private async findLastRelocatedCwd(
+    filePath: string,
+    sessionId: string
+  ): Promise<string | undefined> {
+    let content: string;
+    try {
+      content = await readFile(filePath, 'utf8');
+    } catch {
+      return undefined;
+    }
+
+    let relocatedCwd: string | undefined;
+    for (const rawLine of content.split(/\r?\n/)) {
+      // Cheap filter first: transcripts run to megabytes and relocations are rare.
+      if (!rawLine.includes('"relocated"')) {
+        continue;
+      }
+      try {
+        const data = JSON.parse(rawLine) as Record<string, unknown>;
+        if (
+          data.type === 'relocated'
+          && data.sessionId === sessionId
+          && typeof data.relocatedCwd === 'string'
+          && data.relocatedCwd.trim()
+        ) {
+          relocatedCwd = data.relocatedCwd;
+        }
+      } catch {
+        // Skip a malformed line.
+      }
+    }
+
+    return relocatedCwd;
   }
 
   /**
