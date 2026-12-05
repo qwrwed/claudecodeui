@@ -119,6 +119,29 @@ test('switching sessions swaps the draft instead of carrying it across', async (
   );
 });
 
+test('a file attached in one chat stays there when another chat is opened', async () => {
+  const view = renderComposer({ id: 'session-a' });
+  const pasted = new File(['png'], 'image.png', { type: 'image/png' });
+
+  await act(async () => {
+    view.result.current.setAttachedFiles([pasted]);
+  });
+  await act(async () => {
+    view.rerender({ session: { id: 'session-b' } });
+  });
+  assert.deepEqual(view.result.current.attachedFiles, [], 'the other chat starts without it');
+
+  await act(async () => {
+    view.rerender({ session: null });
+  });
+  assert.deepEqual(view.result.current.attachedFiles, [], 'a new chat starts without it');
+
+  await act(async () => {
+    view.rerender({ session: { id: 'session-a' } });
+  });
+  assert.deepEqual(view.result.current.attachedFiles, [pasted], 'it is back in the chat it was pasted into');
+});
+
 test('switching back restores the draft that was left behind', async () => {
   const view = renderComposer({ id: 'session-a' });
 
