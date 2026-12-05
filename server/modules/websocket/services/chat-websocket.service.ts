@@ -29,7 +29,7 @@ import type {
   SideQuestionEvent,
   SideQuestionRuntime,
 } from '@/shared/types.js';
-import { parseIncomingJsonObject, SIDE_QUESTION_ID_PATTERN } from '@/shared/utils.js';
+import { isUuid, parseIncomingJsonObject, SIDE_QUESTION_ID_PATTERN } from '@/shared/utils.js';
 
 /**
  * Trust boundary for client-supplied image attachments: chat.send options come
@@ -586,10 +586,6 @@ async function handleChatEditSend(
   );
 }
 
-// The id a steered message is tracked by becomes its transcript uuid, so it has
-// to be one.
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * Handles `chat.steer`: delivers a message into the session's running turn
  * instead of starting a new one. The model reads it at its next tool-call
@@ -614,7 +610,9 @@ async function handleChatSteer(
 
   const { sessionId, provider } = resolved;
   const requestedId = typeof data.messageId === 'string' ? data.messageId.trim() : '';
-  const messageId = UUID_PATTERN.test(requestedId) ? requestedId : randomUUID();
+  // The id a steered message is tracked by becomes its transcript uuid, so it
+  // has to be one.
+  const messageId = isUuid(requestedId) ? requestedId : randomUUID();
   const content = typeof data.content === 'string' ? data.content : '';
   const clientOptions = (data.options ?? {}) as AnyRecord;
   const attachments = readVerifiedAttachments(clientOptions);

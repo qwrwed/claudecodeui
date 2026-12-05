@@ -802,6 +802,13 @@ export type ProviderRuntimePermissionGateway = {
  */
 export type ProviderRuntimeContext = {
   resolveProviderSessionId(sessionId: string | null | undefined): string | null;
+  /**
+   * The id to start a brand-new provider session under so it matches the app
+   * session id, or `null` when the provider must choose its own (the session
+   * already has a provider session, or its app id was one before). Only Claude
+   * reads it; contexts built without it leave the choice to the provider.
+   */
+  resolveNewProviderSessionId?(sessionId: string | null | undefined): string | null;
   resolveResumeModel(
     sessionId: string | undefined,
     requestedModel?: string | null,

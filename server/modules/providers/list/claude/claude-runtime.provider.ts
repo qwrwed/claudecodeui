@@ -379,7 +379,16 @@ export function buildClaudeSdkEnv(hostEnv: NodeJS.ProcessEnv = process.env): Nod
 }
 
 function mapCliOptionsToSDK(options: AnyRecord = {}) {
-  const { providerSessionId, cwd, toolsSettings, permissionMode, effort, resumeAnchorId, resumeFromScratch } = options;
+  const {
+    providerSessionId,
+    newProviderSessionId,
+    cwd,
+    toolsSettings,
+    permissionMode,
+    effort,
+    resumeAnchorId,
+    resumeFromScratch,
+  } = options;
 
   const sdkOptions: AnyRecord = {};
 
@@ -461,6 +470,12 @@ function mapCliOptionsToSDK(options: AnyRecord = {}) {
     if (resumeAnchorId) {
       sdkOptions.resumeSessionAt = resumeAnchorId;
     }
+  } else if (newProviderSessionId) {
+    // A brand-new Claude session takes the app session id as its own, so the
+    // id in CloudCLI's address bar is the one Claude's transcript is named by.
+    // The SDK refuses `sessionId` together with a plain `resume`, which is why
+    // this only applies when nothing is resumed.
+    sdkOptions.sessionId = newProviderSessionId;
   }
 
   return sdkOptions;
@@ -1330,6 +1345,9 @@ async function queryClaudeSDK(
       ...options,
       cwd: runCwd,
       providerSessionId,
+      newProviderSessionId: providerSessionId
+        ? null
+        : context.resolveNewProviderSessionId?.(sessionId) ?? null,
       model: resolvedModel || options.model,
       effortModels,
     });

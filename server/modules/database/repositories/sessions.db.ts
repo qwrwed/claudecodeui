@@ -221,9 +221,11 @@ export const sessionsDb = {
 
     // The watcher may already have created a row for the new transcript. Its
     // id is the provider-native one, which is what this row claims, so replace
-    // it rather than leaving two sidebar entries for one conversation.
+    // it rather than leaving two sidebar entries for one conversation. The
+    // sessions service gives a fork the provider's id as its app id, so that
+    // row usually has this row's own id and has to go before the insert.
     db.transaction(() => {
-      db.prepare('DELETE FROM sessions WHERE session_id = ? AND session_id <> ?')
+      db.prepare('DELETE FROM sessions WHERE session_id = ? OR session_id = ?')
         .run(input.providerSessionId, input.sessionId);
       db.prepare(
         `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, project_path, jsonl_path, model, effort, forked_from_session_id, isArchived, created_at, updated_at)

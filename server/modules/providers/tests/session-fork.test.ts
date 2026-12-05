@@ -85,6 +85,8 @@ test('a fork becomes an independent session that points back at its source', asy
     assert.equal(calls[0].providerSessionId, 'native-source');
     assert.equal(calls[0].upToAnchorId, 'uuid-3');
 
+    // The fork's app id is the provider's id for the new transcript.
+    assert.equal(result.sessionId, 'native-fork');
     const forked = sessionsDb.getSessionById(result.sessionId);
     assert.ok(forked);
     // Written before the watcher can see the new file, so it is never indexed
@@ -132,8 +134,13 @@ test('forking replaces a row the watcher already made for the new transcript', a
 
     const result = await sessionsService.forkSessionById(SOURCE_ID);
 
-    assert.equal(sessionsDb.getSessionById('native-fork'), null);
-    assert.equal(sessionsDb.getSessionById(result.sessionId)?.provider_session_id, 'native-fork');
+    // One row for the transcript, and it is the fork's, not the watcher's.
+    const forked = sessionsDb.getSessionById(result.sessionId);
+    assert.equal(result.sessionId, 'native-fork');
+    assert.equal(forked?.provider_session_id, 'native-fork');
+    assert.equal(forked?.forked_from_session_id, SOURCE_ID);
+    assert.equal(forked?.custom_name, 'Original session (fork)');
+    assert.equal(sessionsDb.getSessionByProviderSessionId('native-fork')?.session_id, 'native-fork');
   });
 });
 

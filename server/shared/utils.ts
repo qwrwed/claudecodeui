@@ -472,6 +472,22 @@ export async function validateWorkspacePath(requestedPath: string): Promise<Work
 }
 
 // ---------------------------
+//----------------- UUID UTILITIES ------------
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Whether `value` is a canonical hyphenated UUID (any version, either case).
+ *
+ * Used where an id is handed to a provider CLI that only accepts a UUID: the
+ * chat websocket service checks a steered message's id before it becomes a
+ * transcript uuid, and the sessions service checks an app session id before
+ * a new Claude session is started under it.
+ */
+export function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
+}
+
+// ---------------------------
 //----------------- NORMALIZED PROVIDER MESSAGE UTILITIES ------------
 /**
  * Generates a stable unique id for normalized provider messages.

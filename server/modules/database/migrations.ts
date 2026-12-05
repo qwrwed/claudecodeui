@@ -481,6 +481,76 @@ const addProviderModelEffortColumns = (db: Database): void => {
   addColumnToTableIfNotExists(db, 'provider_models', columnNames, 'effort_default', 'TEXT DEFAULT NULL');
 };
 
+const CLAUDE_SESSION_IDS_MATCHED_FLAG = 'claude_session_ids_match_provider';
+
+/**
+ * Gives each Claude session whose app id differs from Claude's own id
+ * Claude's id instead, so the id in CloudCLI's address bar is the one Claude
+ * names the transcript by. Its drafts, scheduled messages and forks follow it.
+ *
+ * Runs once (an `app_config` flag): sessions started since then share Claude's
+ * id from their first run, and a later mismatch comes from a context clear,
+ * where one session spans several Claude sessions and keeps its id. Sessions
+ * that have left a Claude session behind are skipped for that reason, as is a
+ * session whose Claude id is already another row's app id.
+ */
+const matchClaudeSessionIdsToProvider = (db: Database): void => {
+  if (!tableExists(db, 'sessions')) {
+    return;
+  }
+  if (db.prepare('SELECT 1 FROM app_config WHERE key = ?').get(CLAUDE_SESSION_IDS_MATCHED_FLAG)) {
+    return;
+  }
+
+  const renames = db
+    .prepare(
+      `SELECT s.session_id AS oldId, s.provider_session_id AS newId
+       FROM sessions s
+       WHERE s.provider = 'claude'
+         AND s.provider_session_id IS NOT NULL
+         AND s.session_id <> s.provider_session_id
+         AND NOT EXISTS (SELECT 1 FROM superseded_provider_sessions sp WHERE sp.session_id = s.session_id)
+         AND NOT EXISTS (SELECT 1 FROM sessions other WHERE other.session_id = s.provider_session_id)`
+    )
+    .all() as Array<{ oldId: string; newId: string }>;
+
+  const renameSession = db.prepare('UPDATE sessions SET session_id = ? WHERE session_id = ?');
+  const renameForkSource = db.prepare('UPDATE sessions SET forked_from_session_id = ? WHERE forked_from_session_id = ?');
+  // A draft already kept under the new id wins; the old one is left as it was.
+  const renameDraft = db.prepare('UPDATE OR IGNORE session_drafts SET draft_scope = ? WHERE draft_scope = ?');
+  const renameScheduled = db.prepare('UPDATE scheduled_messages SET session_id = ? WHERE session_id = ?');
+
+  // scheduled_messages references sessions(session_id) without ON UPDATE, so
+  // the check is off while both sides move; it has to be set outside the
+  // transaction to take effect.
+  // Two rows mapped to one Claude session cannot both take its id; the first
+  // keeps it and the rest stay as they are.
+  const takenIds = new Set<string>();
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      for (const { oldId, newId } of renames) {
+        if (takenIds.has(newId)) {
+          continue;
+        }
+        takenIds.add(newId);
+        renameSession.run(newId, oldId);
+        renameForkSource.run(newId, oldId);
+        renameDraft.run(newId, oldId);
+        renameScheduled.run(newId, oldId);
+      }
+      db.prepare('INSERT INTO app_config (key, value) VALUES (?, ?)')
+        .run(CLAUDE_SESSION_IDS_MATCHED_FLAG, String(takenIds.size));
+    })();
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+
+  if (takenIds.size > 0) {
+    console.log(`Running migration: gave ${takenIds.size} Claude session(s) Claude's own session id`);
+  }
+};
+
 const ensureProjectsForSessionPaths = (db: Database): void => {
   if (!tableExists(db, 'sessions')) {
     return;
@@ -547,6 +617,7 @@ export const runMigrations = (db: Database) => {
     addForkedFromSessionIdColumn(db);
     ensureProjectsForSessionPaths(db);
     db.exec(SCHEDULED_MESSAGES_TABLE_SCHEMA_SQL);
+    matchClaudeSessionIdsToProvider(db);
 
     db.exec('CREATE INDEX IF NOT EXISTS idx_session_ids_lookup ON sessions(session_id)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_provider_session_id ON sessions(provider_session_id)');

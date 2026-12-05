@@ -17,7 +17,7 @@ import type {
   NormalizedMessage,
   WorkflowAgentActivity,
 } from '@/shared/types.js';
-import { AppError, createNormalizedMessage, sliceTailPage } from '@/shared/utils.js';
+import { AppError, createNormalizedMessage, isUuid, sliceTailPage } from '@/shared/utils.js';
 
 /**
  * One session the running-sessions poll reports as busy.
@@ -396,6 +396,31 @@ export const sessionsService = {
   },
 
   /**
+   * The id a runtime should give the provider session it is about to start
+   * from nothing, so the provider's own id matches the app session id; `null`
+   * when the provider has to pick one itself.
+   *
+   * Only a session with no provider session yet qualifies, and only when its
+   * app id has never been a provider session: after a context clear or an edit
+   * of the first prompt the app id may be the id of the transcript the session
+   * just left, and the provider refuses to start a second session under it.
+   */
+  resolveNewProviderSessionId(sessionId: string | null | undefined): string | null {
+    if (!sessionId || !isUuid(sessionId)) {
+      return null;
+    }
+
+    const session = sessionsDb.getSessionById(sessionId);
+    if (!session || session.provider_session_id) {
+      return null;
+    }
+
+    const alreadyUsed = sessionsDb.isProviderSessionSuperseded(sessionId, session.provider)
+      || sessionsDb.getSessionByProviderSessionId(sessionId) !== null;
+    return alreadyUsed ? null : sessionId;
+  },
+
+  /**
    * Normalizes one provider-native event into frontend session message events.
    */
   normalizeMessage(
@@ -490,7 +515,9 @@ export const sessionsService = {
       title: sessionName,
     });
 
-    const forkSessionId = randomUUID();
+    // The fork's transcript already exists under the provider's new id, so the
+    // app session takes that id too rather than a second one of its own.
+    const forkSessionId = forked.providerSessionId;
     sessionsDb.createForkedSession({
       sessionId: forkSessionId,
       provider,
