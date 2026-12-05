@@ -601,6 +601,9 @@ function ChatInterface({
           onDeleteQueuedDraft={deleteQueuedDraft}
           onSendMenuChoice={handleSendMenuChoice}
           supportsSteering={supportsSteering}
+          // Matches the composer's send path, which skips the background-work
+          // dialog for Claude for the same reason.
+          sendKeepsBackgroundWork={provider === 'claude'}
           pendingSteers={pendingSteers}
           attachedFiles={attachedFiles}
           onRemoveAttachment={(index) =>
