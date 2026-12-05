@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import chokidar from 'chokidar';
 
-import { createWatcherIgnoredMatcher } from '@/modules/providers/services/sessions-watcher.service.js';
+import { createWatcherIgnoredMatcher, resolveWatchRoot } from '@/modules/providers/services/sessions-watcher.service.js';
 
 test('the ignored matcher skips build output, VCS data, subagents and tool results', () => {
   const root = path.join(os.tmpdir(), 'watch-root');
@@ -72,5 +72,38 @@ test('chokidar reports only session files through the matcher (#1156)', async ()
   } finally {
     await watcher.close();
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a symlinked provider root still reports appended session files', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'sessions-watcher-link-'));
+  const realRoot = path.join(base, 'real');
+  const linkRoot = path.join(base, 'link');
+  const session = path.join('-home-me-app', 'abc.jsonl');
+  await mkdir(path.join(realRoot, '-home-me-app'), { recursive: true });
+  await writeFile(path.join(realRoot, session), '{}\n');
+  await symlink(realRoot, linkRoot);
+
+  const { watchPath, toConfiguredPath } = await resolveWatchRoot(linkRoot);
+  const watcher = chokidar.watch(watchPath, {
+    ignored: createWatcherIgnoredMatcher(watchPath),
+    ignoreInitial: true,
+    persistent: true,
+    followSymlinks: false,
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      watcher.once('ready', () => resolve());
+      watcher.once('error', reject);
+    });
+    const changed = new Promise<string>((resolve) => {
+      watcher.once('change', (filePath: string) => resolve(toConfiguredPath(filePath)));
+    });
+    await appendFile(path.join(realRoot, session), '{"type":"user"}\n');
+    assert.equal(await changed, path.join(linkRoot, session));
+  } finally {
+    await watcher.close();
+    await rm(base, { recursive: true, force: true });
   }
 });

@@ -80,6 +80,30 @@ export function createWatcherIgnoredMatcher(rootPath: string): (filePath: string
   };
 }
 
+/**
+ * Resolves a provider root that may be a symlink to the real folder chokidar
+ * must watch, and maps event paths back under the configured root.
+ *
+ * With `followSymlinks: false`, chokidar treats a symlinked root as one link
+ * entry and never reports files below it, so a provider folder that is a
+ * symlink to another location produced no events. Watching the real path fixes that; mapping back keeps
+ * indexed `jsonl_path` values under the configured root, as the full scan
+ * stores them.
+ *
+ * Exported for the providers module's tests, which run it against chokidar on
+ * a symlinked directory tree.
+ */
+export async function resolveWatchRoot(rootPath: string): Promise<{
+  watchPath: string;
+  toConfiguredPath: (filePath: string) => string;
+}> {
+  const watchPath = await fsPromises.realpath(rootPath);
+  return {
+    watchPath,
+    toConfiguredPath: (filePath: string) => path.join(rootPath, path.relative(watchPath, filePath)),
+  };
+}
+
 const PROJECTS_UPDATE_DEBOUNCE_MS = 500;
 const PROJECTS_UPDATE_MAX_WAIT_MS = 2_000;
 
@@ -246,9 +270,10 @@ export async function initializeSessionsWatcher(): Promise<void> {
   for (const { provider, rootPath } of PROVIDER_WATCH_PATHS) {
     try {
       await fsPromises.mkdir(rootPath, { recursive: true });
+      const { watchPath, toConfiguredPath } = await resolveWatchRoot(rootPath);
 
-      const watcher = chokidar.watch(rootPath, {
-        ignored: createWatcherIgnoredMatcher(rootPath),
+      const watcher = chokidar.watch(watchPath, {
+        ignored: createWatcherIgnoredMatcher(watchPath),
         persistent: true,
         ignoreInitial: true,
         followSymlinks: false,
@@ -264,10 +289,10 @@ export async function initializeSessionsWatcher(): Promise<void> {
 
       watcher
         .on('add', (filePath: string) => {
-          void onUpdate('add', filePath, provider);
+          void onUpdate('add', toConfiguredPath(filePath), provider);
         })
         .on('change', (filePath: string) => {
-          void onUpdate('change', filePath, provider);
+          void onUpdate('change', toConfiguredPath(filePath), provider);
         })
         .on('error', (error: unknown) => {
           const message = error instanceof Error ? error.message : String(error);
