@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo, useRef } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 
 import type { BackgroundTaskSummary,
@@ -148,6 +148,14 @@ function ChatMessagesPane({
 }: ChatMessagesPaneProps) {
   const { t } = useTranslation('chat');
   const lazyRows = useLazyRowObserver(scrollContainerRef);
+  // The status lines above the first row swap between "loading older" and
+  // "showing X of Y" (different heights) on every older-page load, usually
+  // while the reader is scrolled below them.
+  const stopStatusLinesHeightRef = useRef<(() => void) | null>(null);
+  const statusLinesRef = useCallback((element: HTMLDivElement | null) => {
+    stopStatusLinesHeightRef.current?.();
+    stopStatusLinesHeightRef.current = element && lazyRows ? lazyRows.observeHeight(element) : null;
+  }, [lazyRows]);
   const groupedVisibleMessages = useMemo(
     () => groupConsecutiveTools(visibleMessages, Boolean(showThinking)),
     [visibleMessages, showThinking],
@@ -246,6 +254,7 @@ function ChatMessagesPane({
         />
       ) : (
         <>
+          <div ref={statusLinesRef}>
           {/* Loading indicator for older messages (hide when load-all is active) */}
           {isLoadingMoreMessages && !isLoadingAllMessages && !allMessagesLoaded && (
             <div className="py-3 text-center text-gray-500 dark:text-gray-400">
@@ -267,6 +276,7 @@ function ChatMessagesPane({
               )}
             </div>
           )}
+          </div>
 
           <LoadAllMessagesOverlay
             showLoadAllOverlay={showLoadAllOverlay}

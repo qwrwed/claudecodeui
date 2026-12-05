@@ -566,6 +566,9 @@
 @layer components {
   .chat-messages-pane {
     contain: layout style paint;
+    /* The transcript keeps the reader's place itself (useLazyRowObserver and
+       the older-history restore); browser anchoring on top would double it. */
+    overflow-anchor: none;
   }
 
   .chat-composer-shell {
@@ -588,21 +591,6 @@
     clip-path: inset(-8px -8px 0 -8px);
   }
 
-  .chat-message {
-    contain: layout style paint;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 180px;
-  }
-
-  .chat-message.assistant {
-    contain-intrinsic-size: auto 240px;
-  }
-
-  .chat-message.user,
-  .chat-message.tool,
-  .chat-message.error {
-    contain-intrinsic-size: auto 96px;
-  }
 
   /* Mobile touch optimization and safe areas */
   @media (max-width: 768px) {

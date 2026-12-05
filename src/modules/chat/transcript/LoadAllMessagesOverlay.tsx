@@ -34,13 +34,16 @@ export default function LoadAllMessagesOverlay({
 }: LoadAllMessagesOverlayProps) {
   const { t } = useTranslation('chat');
 
+  // The slot is always rendered and has no height, so the pill floats over
+  // the transcript: showing or hiding it (it fades out on its own) never moves
+  // the messages under a reader who has scrolled on.
   if (!showLoadAllOverlay && !isLoadingAllMessages && !loadAllJustFinished) {
-    return null;
+    return <div className="pointer-events-none sticky top-2 z-20 h-0" aria-hidden="true" />;
   }
 
   return (
     <div
-      className={`pointer-events-none sticky top-2 z-20 flex justify-center ${!isLoadingAllMessages ? 'load-all-overlay-auto-fade' : ''}`}
+      className={`pointer-events-none sticky top-2 z-20 flex h-0 items-start justify-center overflow-visible ${!isLoadingAllMessages ? 'load-all-overlay-auto-fade' : ''}`}
       style={!isLoadingAllMessages ? { animation: 'loadAllOverlayAutoFade 2500ms ease forwards' } : undefined}
     >
       <style>{loadAllOverlayAnimationStyle}</style>

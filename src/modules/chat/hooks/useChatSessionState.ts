@@ -8,6 +8,10 @@ import type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
 import { SESSION_MESSAGES_PAGE_SIZE } from '@/modules/chat/utils/sessionMessagePagination';
 import { createMessageHistoryRefreshCoordinator } from '@/modules/chat/utils/messageHistoryRefreshCoordinator';
 import { createCachedDiffCalculator } from '@/modules/chat/utils/messageTransforms';
+import {
+  correctWatchedHeightsNow,
+  settleWatchedHeights,
+} from '@/modules/chat/utils/scrollAnchorAdjustments';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import { findSearchTargetIndex, resolveSearchWindowSize } from '@/modules/chat/utils/searchTargetLocator';
 import { readSelectedProvider } from '@/shared/selectedProvider';
@@ -117,7 +121,13 @@ type ScrollRestoreState = {
   anchorOffset: number | null;
 };
 
+/**
+ * Records where the reader is just before older messages are inserted above
+ * them. Called while rendering the commit that inserts them, so nothing can
+ * scroll between this and applyScrollRestore in that commit's layout effect.
+ */
 function captureScrollRestoreState(container: HTMLDivElement): ScrollRestoreState {
+  correctWatchedHeightsNow(container);
   const containerBounds = container.getBoundingClientRect();
   const anchor = Array.from(container.querySelectorAll<HTMLElement>('.chat-message'))
     .find((element) => element.getBoundingClientRect().bottom >= containerBounds.top)
@@ -131,6 +141,18 @@ function captureScrollRestoreState(container: HTMLDivElement): ScrollRestoreStat
       ? anchor.getBoundingClientRect().top - containerBounds.top
       : null,
   };
+}
+
+/** Puts the anchor row back where it was on screen before the insert. */
+function applyScrollRestore(container: HTMLDivElement, state: ScrollRestoreState) {
+  const { height, top, anchor, anchorOffset } = state;
+  if (anchor?.isConnected && anchorOffset !== null) {
+    const nextAnchorOffset = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    container.scrollTop += nextAnchorOffset - anchorOffset;
+  } else {
+    container.scrollTop = top + Math.max(container.scrollHeight - height, 0);
+  }
+  settleWatchedHeights(container);
 }
 
 /* ------------------------------------------------------------------ */
@@ -252,6 +274,21 @@ export function useChatSessionState({
   const allMessagesLoadedRef = useRef(false);
   const topLoadLockRef = useRef(false);
   const pendingScrollRestoreRef = useRef<ScrollRestoreState | null>(null);
+  /** Set when older history arrives; the render that widens the window captures. */
+  const restoreOnWindowChangeRef = useRef(false);
+  const lastRenderedVisibleCountRef = useRef(visibleMessageCount);
+  // Captured while rendering, not when the history arrived: the insert commits
+  // a task or more later, and anything the reader or the row height correction
+  // scrolls in between would otherwise be undone by the restore. A default-
+  // priority render and its commit run in one task, so nothing scrolls between
+  // this read and the restore in that commit's layout effect.
+  if (lastRenderedVisibleCountRef.current !== visibleMessageCount) {
+    lastRenderedVisibleCountRef.current = visibleMessageCount;
+    if (restoreOnWindowChangeRef.current && scrollContainerRef.current) {
+      restoreOnWindowChangeRef.current = false;
+      pendingScrollRestoreRef.current = captureScrollRestoreState(scrollContainerRef.current);
+    }
+  }
   const pendingInitialScrollRef = useRef(true);
   const messagesOffsetRef = useRef(0);
   const scrollPositionRef = useRef({ height: 0, top: 0 });
@@ -312,6 +349,7 @@ export function useChatSessionState({
     searchScrollActiveRef.current = false;
     topLoadLockRef.current = false;
     pendingScrollRestoreRef.current = null;
+    restoreOnWindowChangeRef.current = false;
     pendingInitialScrollRef.current = true;
     lastLoadedSessionKeyRef.current = null;
 
@@ -498,7 +536,6 @@ export function useChatSessionState({
 
       isLoadingMoreRef.current = true;
       setIsLoadingMoreMessages(true);
-      const scrollRestoreState = captureScrollRestoreState(container);
 
       try {
         const result = await sessionStore.fetchMore(selectedSession.id, {
@@ -529,7 +566,7 @@ export function useChatSessionState({
           return false;
         }
 
-        pendingScrollRestoreRef.current = scrollRestoreState;
+        restoreOnWindowChangeRef.current = true;
         setVisibleMessageCount((prev) => prev + SESSION_MESSAGES_PAGE_SIZE);
         if (!slot.hasMore) {
           allMessagesLoadedRef.current = true;
@@ -579,8 +616,12 @@ export function useChatSessionState({
       wasNearTopRef.current = false;
     }
 
+    // Older messages start loading two screens before the top, so a reader
+    // scrolling up finds them already there instead of stopping at the edge.
+    const scrolledIntoPrefetchBand = container.scrollTop < container.clientHeight * 2;
+
     if (!allMessagesLoadedRef.current) {
-      if (!scrolledNearTop) { topLoadLockRef.current = false; return; }
+      if (!scrolledIntoPrefetchBand) { topLoadLockRef.current = false; return; }
       if (topLoadLockRef.current) {
         if (container.scrollTop > 20) topLoadLockRef.current = false;
         return;
@@ -598,16 +639,7 @@ export function useChatSessionState({
 
     const container = scrollContainerRef.current;
     if (pendingScrollRestoreRef.current) {
-      const { height, top, anchor, anchorOffset } = pendingScrollRestoreRef.current;
-      if (anchor?.isConnected && anchorOffset !== null) {
-        const nextAnchorOffset = (
-          anchor.getBoundingClientRect().top
-          - container.getBoundingClientRect().top
-        );
-        container.scrollTop += nextAnchorOffset - anchorOffset;
-      } else {
-        container.scrollTop = top + Math.max(container.scrollHeight - height, 0);
-      }
+      applyScrollRestore(container, pendingScrollRestoreRef.current);
       pendingScrollRestoreRef.current = null;
       return;
     }
@@ -617,7 +649,10 @@ export function useChatSessionState({
         ? scrollPositionRef.current.top
         : container.scrollHeight;
     }
-  }, [chatMessages.length, isActive, isUserScrolledUp]);
+    // visibleMessageCount: the commit that widens the window is the one that
+    // inserts the rows, so the restore must run on it even if the store's
+    // message count already changed in an earlier commit.
+  }, [chatMessages.length, visibleMessageCount, isActive, isUserScrolledUp]);
 
   // Reset scroll/pagination state on session change
   useEffect(() => {
@@ -642,6 +677,7 @@ export function useChatSessionState({
     setVisibleMessageCount(INITIAL_VISIBLE_MESSAGES);
     topLoadLockRef.current = false;
     pendingScrollRestoreRef.current = null;
+    restoreOnWindowChangeRef.current = false;
     wasNearTopRef.current = false;
     setIsUserScrolledUp(false);
   }, [selectedProject?.projectId, selectedSession?.id]);
@@ -1023,7 +1059,12 @@ export function useChatSessionState({
   useEffect(() => {
     if (!isActive) return;
     if (!scrollContainerRef.current || chatMessages.length === 0) return;
-    if (isLoadingMoreRef.current || isLoadingMoreMessages || pendingScrollRestoreRef.current) return;
+    if (
+      isLoadingMoreRef.current
+      || isLoadingMoreMessages
+      || pendingScrollRestoreRef.current
+      || restoreOnWindowChangeRef.current
+    ) return;
     if (searchScrollActiveRef.current) return;
 
     if (!isUserScrolledUp) {
@@ -1059,9 +1100,6 @@ export function useChatSessionState({
       loadAllOverlayTimerRef.current = null;
     }
 
-    const container = scrollContainerRef.current;
-    const scrollRestoreState = container ? captureScrollRestoreState(container) : null;
-
     try {
       const slot = await sessionStore.fetchFromServer(requestSessionId, {
         limit: null,
@@ -1075,9 +1113,7 @@ export function useChatSessionState({
       if (currentSessionId !== requestSessionId) return;
 
       if (slot) {
-        if (scrollRestoreState) {
-          pendingScrollRestoreRef.current = scrollRestoreState;
-        }
+        restoreOnWindowChangeRef.current = true;
 
         setHasMoreMessages(false);
         setTotalMessages(slot.total);
