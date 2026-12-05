@@ -55,6 +55,8 @@ type UseChatComposerStateArgs = {
   /** Whether the chat socket is currently open; a side-question ask while it is not would send nothing and leave the optimistic entry pending forever. */
   isConnected?: boolean;
   sendByCtrlEnter?: boolean;
+  /** User setting: the send key during a running turn steers into it (where the provider can) instead of queueing. The send menu's Queue still queues. */
+  enterSteers?: boolean;
   /** From the capability matrix, like `supportsSideQuestions`: whether the provider can take a message into a running turn (`chat.steer`). Gates the send menu's Steer choice. */
   supportsSteering?: boolean;
   onSessionProcessing?: MarkSessionProcessing;
@@ -272,6 +274,7 @@ export function useChatComposerState({
   isConnected = true,
   supportsSideQuestions = false,
   sendByCtrlEnter,
+  enterSteers = false,
   supportsSteering = false,
   onSessionProcessing,
   onSessionEstablished,
@@ -1192,9 +1195,15 @@ export function useChatComposerState({
         }
 
         // Steering sends the message into the running turn instead of after
-        // it, when the send menu asked for that and the provider can take it.
-        // A slash command is a turn of its own, so it always waits in the queue.
-        const steersIntoTurn = submitOptions?.steerIntoTurn === true
+        // it, when the send menu asked for that (or the "Enter steers" setting
+        // is on and the menu did not ask for Queue) and the provider can take
+        // it. A slash command is a turn of its own, so it always waits in the
+        // queue; so does a custom command's expanded body, which no longer
+        // starts with "/".
+        const steerByDefault = enterSteers
+          && !submitOptions?.skipCommandInterception
+          && submitOptions?.presetBackgroundChoice !== 'queue';
+        const steersIntoTurn = (submitOptions?.steerIntoTurn === true || steerByDefault)
           && supportsSteering
           && Boolean(sessionKey)
           && !currentInput.trimStart().startsWith('/');
@@ -1479,6 +1488,7 @@ export function useChatComposerState({
       slashCommands,
       steerIntoRunningTurn,
       supportsSteering,
+      enterSteers,
       t,
     ],
   );

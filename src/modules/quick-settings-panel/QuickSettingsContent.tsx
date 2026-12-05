@@ -1,5 +1,6 @@
 import {
   Brain,
+  CornerDownRight,
   Eye,
   Languages,
   Mic,
@@ -100,6 +101,22 @@ export default function QuickSettingsContent({
       </QuickSettingsSection>
 
       <QuickSettingsSection title={t('quickSettings.sections.inputSettings')}>
+        {/* A choice between two actions, so a picker naming both rather than
+            an on/off box. Stored as the boolean `enterSteers`. */}
+        <label className={SETTING_ROW_CLASS}>
+          <span className="flex items-center gap-2 text-sm text-foreground">
+            <CornerDownRight className="h-4 w-4 text-muted-foreground" />
+            {t('quickSettings.enterDuringTurn.label')}
+          </span>
+          <select
+            value={preferences.enterSteers ? 'steer' : 'queue'}
+            onChange={(event) => onPreferenceChange('enterSteers', event.target.value === 'steer')}
+            className="rounded-md border border-input bg-card px-2 py-1 text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary"
+          >
+            <option value="queue">{t('quickSettings.enterDuringTurn.queue')}</option>
+            <option value="steer">{t('quickSettings.enterDuringTurn.steer')}</option>
+          </select>
+        </label>
         {renderToggleRows(inputSettingToggles)}
         <p className="ml-3 text-xs text-muted-foreground">
           {t('quickSettings.sendByCtrlEnterDescription')}

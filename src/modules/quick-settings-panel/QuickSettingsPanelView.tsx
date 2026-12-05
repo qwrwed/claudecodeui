@@ -65,8 +65,10 @@ function QuickSettingsPanelView({ selectedProject, onInsertCommand }: QuickSetti
     showRawParameters: preferences.showRawParameters,
     showThinking: preferences.showThinking,
     sendByCtrlEnter: preferences.sendByCtrlEnter,
+    enterSteers: preferences.enterSteers,
     voiceEnabled: preferences.voiceEnabled,
   }), [
+    preferences.enterSteers,
     preferences.sendByCtrlEnter,
     preferences.showRawParameters,
     preferences.showThinking,

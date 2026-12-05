@@ -37,6 +37,8 @@ type ComposerSendMenuProps = {
   sendKeepsBackgroundWork?: boolean;
   /** Mirrors the composer's "send with Ctrl+Enter" setting, so Queue's hint names the key that actually sends; defaults to false, Enter-to-send, like the composer's own default. */
   sendByCtrlEnter?: boolean;
+  /** Whether Enter will steer rather than queue (the "Enter steers" setting, for input that can be steered); moves the key hint from Queue to Steer. */
+  enterSteers?: boolean;
   onSelect: (choice: ComposerSendMenuChoice) => void;
 };
 
@@ -60,7 +62,7 @@ function ShortcutHint({ children }: { children: string }) {
  * background-send dialog, so a tap on the first row can never stop or
  * override anything.
  */
-export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, supportsSideQuestions = false, supportsSteering = false, sendKeepsBackgroundWork = false, canAbortSession = true, sendByCtrlEnter = false, onSelect }: ComposerSendMenuProps) {
+export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, supportsSideQuestions = false, supportsSteering = false, sendKeepsBackgroundWork = false, canAbortSession = true, sendByCtrlEnter = false, enterSteers = false, onSelect }: ComposerSendMenuProps) {
   const { t } = useTranslation('chat');
   const [isOpen, setIsOpen] = useState(false);
   const close = useCallback(() => setIsOpen(false), []);
@@ -89,12 +91,16 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
   const queueDescription = state === 'responding'
     ? t('sendMenu.queue.descriptionResponding', { defaultValue: 'Send when this turn ends' })
     : t('sendMenu.queue.descriptionBackground', { defaultValue: 'Send when the background work ends' });
-  // Enter only queues while a turn is written; during background work it
-  // opens the "send anyway?" confirm dialog instead, so Queue gets no hint
-  // there — unless the send leaves the work running, when Enter just sends
-  // and the Send row gets the hint.
+  // Enter queues while a turn is written, or steers when the "Enter steers"
+  // setting is on and the provider can; the hint sits on whichever row Enter
+  // takes. During background work Enter opens the "send anyway?" confirm
+  // dialog instead, so neither row gets a hint there — unless the send leaves
+  // the work running, when Enter just sends and the Send row gets the hint.
   const sendKey = sendByCtrlEnter ? (isApplePlatform ? '⌘↵' : 'Ctrl+↵') : '↵';
-  const queueShortcut = state === 'responding' ? sendKey : null;
+  const enterHint = state === 'responding' ? sendKey : null;
+  const enterTakesSteer = enterSteers && supportsSteering;
+  const queueShortcut = enterTakesSteer ? null : enterHint;
+  const steerShortcut = enterTakesSteer ? enterHint : null;
   // Esc stops a running turn; background work has no key for Send anyway,
   // so the last row's hint follows the same gate as Queue's.
   const lastShortcut = state === 'responding' ? 'esc' : sendIsSafe ? sendKey : null;
@@ -140,6 +146,7 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
               role="menuitem"
               label={t('sendMenu.steer.label', { defaultValue: 'Steer' })}
               description={t('sendMenu.steer.description', { defaultValue: 'Send into this turn; read at the next tool call' })}
+              trailing={steerShortcut ? <ShortcutHint>{steerShortcut}</ShortcutHint> : undefined}
               onSelect={() => select('steer')}
             />
           )}

@@ -5,6 +5,7 @@ import {
   Info,
   KeyRound,
   ListChecks,
+  MessageSquare,
   MonitorPlay,
   Palette,
   Plug,
@@ -56,6 +57,7 @@ type SettingsMainTabMeta = {
  */
 export const SETTINGS_MAIN_TABS: SettingsMainTabMeta[] = [
   { id: 'agents', label: 'Agents', keywords: 'agents subagents claude code', icon: Bot },
+  { id: 'chat', label: 'Chat', keywords: 'chat input enter send steer queue thinking tool parameters', icon: MessageSquare },
   { id: 'appearance', label: 'Appearance', keywords: 'appearance theme dark light language', icon: Palette },
   { id: 'git', label: 'Git', keywords: 'git github commits', icon: GitBranch },
   { id: 'api', label: 'API Tokens', keywords: 'api tokens auth keys', icon: KeyRound },

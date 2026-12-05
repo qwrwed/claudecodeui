@@ -137,6 +137,8 @@ type ChatComposerProps = {
   placeholder: string;
   isTextareaExpanded: boolean;
   sendByCtrlEnter?: boolean;
+  /** The "Enter steers" setting: the send key during a running turn steers into it (where the provider can) instead of queueing. */
+  enterSteers?: boolean;
 };
 
 /**
@@ -219,6 +221,7 @@ export default function ChatComposer({
   placeholder,
   isTextareaExpanded,
   sendByCtrlEnter,
+  enterSteers = false,
 }: ChatComposerProps) {
   const { t } = useTranslation('chat');
   const fileDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -288,10 +291,19 @@ export default function ChatComposer({
   const hasQueuedDraft = Boolean(queuedDraft);
   const hasAnyInput = Boolean(input.trim() || attachedFiles.length > 0);
   const canQueueDraft = isLoading && hasAnyInput;
+  // With the "Enter steers" setting on, Enter steers into the running turn;
+  // a slash command still queues, since it is a turn of its own, so the hint
+  // names whichever one Enter will actually do.
+  const enterWillSteer = canQueueDraft
+    && enterSteers
+    && supportsSteering
+    && !input.trimStart().startsWith('/');
   const submitHint = canQueueDraft
-    ? hasQueuedDraft
-      ? t('input.hintText.appendQueued', { defaultValue: 'Enter to add to the queued message' })
-      : t('input.hintText.queue', { defaultValue: 'Enter to queue your next message' })
+    ? enterWillSteer
+      ? t('input.hintText.steer', { defaultValue: 'Enter to steer the running turn' })
+      : hasQueuedDraft
+        ? t('input.hintText.appendQueued', { defaultValue: 'Enter to add to the queued message' })
+        : t('input.hintText.queue', { defaultValue: 'Enter to queue your next message' })
     : sendByCtrlEnter
       ? t('input.hintText.ctrlEnter')
       : t('input.hintText.enter');
@@ -573,6 +585,7 @@ export default function ChatComposer({
                 supportsSteering={supportsSteering}
                 sendKeepsBackgroundWork={sendKeepsBackgroundWork}
                 sendByCtrlEnter={sendByCtrlEnter}
+                enterSteers={enterWillSteer}
                 onSelect={(choice) => {
                   if (choice === 'stop') {
                     onAbortSession();

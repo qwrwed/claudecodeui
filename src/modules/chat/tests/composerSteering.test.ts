@@ -53,12 +53,13 @@ const fakeServer = async (url: RequestInfo | URL, init?: RequestInit): Promise<R
   return json([]);
 };
 
-type Props = { isLoading: boolean; supportsSteering: boolean };
+type Props = { isLoading: boolean; supportsSteering: boolean; enterSteers: boolean };
 
 const render = (initialProps: Partial<Props> = {}) => {
   const sent: Array<Record<string, unknown>> = [];
   const view = renderHook(
-    ({ isLoading, supportsSteering }: Props) => useChatComposerState({
+    ({ isLoading, supportsSteering, enterSteers }: Props) => useChatComposerState({
+      enterSteers,
       selectedProject: PROJECT,
       selectedSession: SESSION,
       currentSessionId: SESSION.id ?? null,
@@ -78,7 +79,7 @@ const render = (initialProps: Partial<Props> = {}) => {
       setIsUserScrolledUp: () => undefined,
       setPendingPermissionRequests: () => undefined,
     }),
-    { initialProps: { isLoading: true, supportsSteering: true, ...initialProps } },
+    { initialProps: { isLoading: true, supportsSteering: true, enterSteers: false, ...initialProps } },
   );
   return { view, sent };
 };
@@ -190,7 +191,7 @@ test('a run that ends with an accepted message unread puts it back in the compos
   await act(async () => { view.result.current.setInput('typed since'); });
 
   // The user pressed stop before the agent reached a tool call.
-  view.rerender({ isLoading: false, supportsSteering: true });
+  view.rerender({ isLoading: false, supportsSteering: true, enterSteers: false });
 
   assert.deepEqual(view.result.current.pendingSteers, []);
   assert.equal(view.result.current.input, 'stop after this file\n\ntyped since');
@@ -204,7 +205,7 @@ test('a message the agent read before the run ended is not restored', async () =
   act(() => view.result.current.handleSteerOutcome('session-1', messageId, 'accepted'));
   act(() => view.result.current.handleSteerOutcome('session-1', messageId, 'delivered'));
 
-  view.rerender({ isLoading: false, supportsSteering: true });
+  view.rerender({ isLoading: false, supportsSteering: true, enterSteers: false });
 
   assert.equal(view.result.current.input, '');
 });
@@ -231,6 +232,45 @@ test('a slash command is a turn of its own, so Steer queues it', async () => {
 
   assert.equal(steerFrames(sent).length, 0);
   assert.equal(queued.get('session-1')?.content, '/compact');
+});
+
+test('with the "Enter steers" setting, Enter during a turn steers into it', async () => {
+  const { view, sent } = render({ enterSteers: true });
+  await submit(view, 'use the other file');
+
+  const frames = steerFrames(sent);
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].content, 'use the other file');
+  assert.equal(queued.size, 0, 'nothing is queued');
+});
+
+test('with the "Enter steers" setting, Queue from the send menu still queues', async () => {
+  const { view, sent } = render({ enterSteers: true });
+  await act(async () => {
+    view.result.current.setInput('after this');
+  });
+  await act(async () => {
+    await view.result.current.handleSendMenuChoice('queue');
+  });
+
+  assert.equal(steerFrames(sent).length, 0);
+  assert.equal(queued.get('session-1')?.content, 'after this');
+});
+
+test('with the "Enter steers" setting, a slash command still queues on Enter', async () => {
+  const { view, sent } = render({ enterSteers: true });
+  await submit(view, '/compact');
+
+  assert.equal(steerFrames(sent).length, 0);
+  assert.equal(queued.get('session-1')?.content, '/compact');
+});
+
+test('with the "Enter steers" setting, a provider that cannot steer queues on Enter', async () => {
+  const { view, sent } = render({ enterSteers: true, supportsSteering: false });
+  await submit(view, 'after this');
+
+  assert.equal(steerFrames(sent).length, 0);
+  assert.equal(queued.get('session-1')?.content, 'after this');
 });
 
 test('Steer chosen just as the turn ended sends the message as the next turn', async () => {

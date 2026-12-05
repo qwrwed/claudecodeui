@@ -13,6 +13,8 @@ export type UiPreferences = {
   showRawParameters: boolean;
   showThinking: boolean;
   sendByCtrlEnter: boolean;
+  /** Whether the send key during a running turn steers into it instead of queueing. */
+  enterSteers: boolean;
   sidebarVisible: boolean;
   keepProjectsExpanded: boolean;
   voiceEnabled: boolean;
@@ -28,6 +30,7 @@ const DEFAULTS: UiPreferences = {
   showRawParameters: false,
   showThinking: true,
   sendByCtrlEnter: false,
+  enterSteers: false,
   sidebarVisible: true,
   keepProjectsExpanded: false,
   voiceEnabled: false,

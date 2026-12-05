@@ -35,6 +35,7 @@ test('a fresh install gets the documented defaults', () => {
     showRawParameters: false,
     showThinking: true,
     sendByCtrlEnter: false,
+    enterSteers: false,
     sidebarVisible: true,
     keepProjectsExpanded: false,
     voiceEnabled: false,

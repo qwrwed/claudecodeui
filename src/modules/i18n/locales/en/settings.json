@@ -76,8 +76,14 @@
     "showRawParameters": "Show raw parameters",
     "showThinking": "Show thinking",
     "sendByCtrlEnter": "Send by Ctrl+Enter",
+    "enterDuringTurn": {
+      "label": "Enter while Claude is working",
+      "queue": "Queue for after",
+      "steer": "Steer into the turn"
+    },
     "voiceEnabled": "Voice (mic + read aloud)",
     "sendByCtrlEnterDescription": "When enabled, pressing Ctrl+Enter will send the message instead of just Enter. This is useful for IME users to avoid accidental sends.",
+    "enterDuringTurnDescription": "Queue sends your message when the current turn ends. Steer puts it into the current turn, read at Claude's next tool call. The other choice stays in the send menu, and slash commands always queue.",
     "dragHandle": {
       "dragging": "Dragging handle",
       "closePanel": "Close settings panel",
@@ -125,6 +131,7 @@
   "mainTabs": {
     "label": "Settings",
     "agents": "Agents",
+    "chat": "Chat",
     "appearance": "Appearance",
     "git": "Git",
     "apiTokens": "API & Tokens",

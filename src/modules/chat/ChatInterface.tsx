@@ -44,6 +44,8 @@ type ChatInterfaceProps = {
   showRawParameters?: boolean;
   showThinking?: boolean;
   sendByCtrlEnter?: boolean;
+  /** Whether the send key during a running turn steers into it instead of queueing. */
+  enterSteers?: boolean;
   externalMessageUpdate?: number;
   newSessionTrigger?: number;
   /** Opens a new chat in this project; `/clear` and the clear-context button run it. */
@@ -70,6 +72,7 @@ function ChatInterface({
   showRawParameters,
   showThinking,
   sendByCtrlEnter,
+  enterSteers = false,
   externalMessageUpdate,
   newSessionTrigger,
   onStartNewChat,
@@ -291,6 +294,7 @@ function ChatInterface({
     sendMessage,
     isConnected,
     sendByCtrlEnter,
+    enterSteers,
     supportsSteering,
     onSessionProcessing,
     onSessionEstablished: handleSessionEstablished,
@@ -641,6 +645,7 @@ function ChatInterface({
           placeholder={t('input.placeholder', { provider: selectedProviderLabel })}
           isTextareaExpanded={isTextareaExpanded}
           sendByCtrlEnter={sendByCtrlEnter}
+          enterSteers={enterSteers}
           supportsSideQuestions={supportsSideQuestions}
         />
         </div>
