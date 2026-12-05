@@ -29,7 +29,7 @@ import type {
   SideQuestionEvent,
   SideQuestionRuntime,
 } from '@/shared/types.js';
-import { isUuid, parseIncomingJsonObject, SIDE_QUESTION_ID_PATTERN } from '@/shared/utils.js';
+import { createNormalizedMessage, isUuid, parseIncomingJsonObject, SIDE_QUESTION_ID_PATTERN } from '@/shared/utils.js';
 
 /**
  * Trust boundary for client-supplied image attachments: chat.send options come
@@ -796,6 +796,10 @@ function handleChatSubscribe(
     // work attaches too; the registry keeps the run while the work lasts.
     if (isProcessing || dependencies.runtime.hasBackgroundWork(sessionId)) {
       chatRunRegistry.attachConnection(sessionId, ws);
+    } else {
+      // Idle now, but a queued or scheduled message may start the next run
+      // from the server, and that run streams to the sockets recorded here.
+      chatRunRegistry.watchSession(sessionId, ws);
     }
 
     // Pending approvals are tracked under the app session id inside the
@@ -920,6 +924,24 @@ export async function runDetachedChatTurn(
     session,
     { sessionId: input.sessionId, content: input.content, options: input.options ?? {} },
     dependencies,
+    {},
+    (run) => {
+      // No page sent this message, so none has drawn it. Streaming it as the
+      // run's first event shows it on every page watching the session. The
+      // `local_` id lets the page swap it for the transcript's copy once the
+      // turn is saved, the same way it retires its own optimistic rows.
+      if (!input.content.trim()) {
+        return;
+      }
+      run.writer.send(createNormalizedMessage({
+        id: `local_queued_${randomUUID()}`,
+        sessionId: input.sessionId,
+        provider,
+        kind: 'text',
+        role: 'user',
+        content: input.content,
+      }));
+    },
   );
 }
 
@@ -982,5 +1004,6 @@ export function handleChatConnection(
   ws.on('close', () => {
     console.log('[INFO] Chat client disconnected');
     connectedClients.delete(ws);
+    chatRunRegistry.forgetConnection(ws);
   });
 }
