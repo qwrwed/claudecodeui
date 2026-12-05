@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent } from '@testing-library/react';
 import React from 'react';
 import { test, vi } from 'vitest';
+
+import { render } from '@/modules/sidebar/tests/renderInRouter';
 import type { Project, SessionWithProvider, SidebarProjectListProps } from '@/shared/types';
 
 vi.mock('@/modules/sidebar/hooks/useCompactSidebar', () => ({ useCompactSidebar: () => false }));
@@ -11,7 +13,7 @@ const project = { projectId: 'project-1', name: 'project', fullPath: '/tmp/proje
 const session = { id: 'session-1', summary: 'Fix login', __provider: 'claude', lastActivity: '2026-10-29T10:00:00Z' } as unknown as SessionWithProvider;
 const noop = () => {};
 
-function renderRow(overrides: { isSelecting?: boolean; isEditing?: boolean } = {}) {
+function renderRow(overrides: { isSelecting?: boolean; isEditing?: boolean } = {}, basename = '') {
   const rename = vi.fn();
   const select = vi.fn();
   const rendered = render(React.createElement(SidebarSessionItem, {
@@ -21,10 +23,21 @@ function renderRow(overrides: { isSelecting?: boolean; isEditing?: boolean } = {
     onCancelEditingSession: noop, onSaveEditingSession: noop, onProjectSelect: noop,
     onSessionSelect: select, onArchiveSession: noop, onDeleteSession: noop, isSelecting: false, isChecked: false,
     onToggleSessionSelected: noop, t: ((key: string) => key) as SidebarProjectListProps['t'], ...overrides,
-  }));
+  }), { basename });
   const title = rendered.getByText('Fix login');
   return { ...rendered, title, rename, select };
 }
+
+test('the row link points at the session', () => {
+  assert.equal(renderRow().title.closest('a')?.getAttribute('href'), '/session/session-1');
+});
+
+test('the row link keeps the base path the app is served under', () => {
+  assert.equal(
+    renderRow({}, '/app').title.closest('a')?.getAttribute('href'),
+    '/app/session/session-1',
+  );
+});
 
 test('double-clicking a session title invokes the existing rename action', () => {
   const { title, rename, select } = renderRow();

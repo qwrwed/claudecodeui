@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import type { TFunction } from 'i18next';
 import { test, vi } from 'vitest';
+
+import { render } from '@/modules/sidebar/tests/renderInRouter';
 
 import SidebarSessionItem from '@/modules/sidebar/SidebarSessionItem';
 import type { LLMProvider, Project, SessionWithProvider } from '@/shared/types';

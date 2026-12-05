@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 
-import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, test, vi } from 'vitest';
+
+import { render } from '@/modules/sidebar/tests/renderInRouter';
 
 import type { Project, SessionWithProvider, SidebarProjectListProps, SidebarSessionSelection } from '@/shared/types';
 

@@ -1,6 +1,7 @@
 import { Loader2, MessageSquare } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { MouseEvent } from 'react';
+import { useHref } from 'react-router-dom';
 import type { TFunction } from 'i18next';
 
 import { Button, LLMProviderLogo, Tooltip } from '@/shared/ui';
@@ -65,6 +66,9 @@ export default function SidebarRecentConversations({
   onRetry,
   t,
 }: SidebarRecentConversationsProps) {
+  // Through the router so row links keep the app's base path (e.g. /app)
+  // when they are opened in a new tab or copied.
+  const sessionsHref = useHref('/session');
   // The row after the last conversation: once it scrolls into view, the next
   // page loads, so older conversations arrive without clicking the button.
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
@@ -204,7 +208,7 @@ export default function SidebarRecentConversations({
               )}
 
               <a
-                href={`/session/${conversation.sessionId}`}
+                href={`${sessionsHref}/${conversation.sessionId}`}
                 onClick={handleClick}
                 data-testid="recent-conversation-row"
                 className={cn(

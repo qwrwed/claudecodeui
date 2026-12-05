@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 
-import { render } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, test, vi } from 'vitest';
+
+import { render } from '@/modules/sidebar/tests/renderInRouter';
 
 import type { ActiveSidebarRename, Project, SidebarProjectListProps, SidebarSessionSelection } from '@/shared/types';
 

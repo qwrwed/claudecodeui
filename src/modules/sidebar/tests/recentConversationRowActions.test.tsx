@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 
-import { render } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, test, vi } from 'vitest';
+
+import { render } from '@/modules/sidebar/tests/renderInRouter';
 
 import type { ActiveSidebarRename, RecentConversationListItem, SessionRowActions, SidebarProjectListProps } from '@/shared/types';
 
@@ -59,6 +60,7 @@ const makeActions = (overrides: Partial<SessionRowActions> = {}): SessionRowActi
 const renderList = (
   conversations: RecentConversationListItem[],
   sessionActions: SessionRowActions,
+  basename = '',
 ) => render(
   <SidebarRecentConversations
     conversations={conversations}
@@ -75,10 +77,22 @@ const renderList = (
     onRetry={noop}
     t={t}
   />,
+  { basename },
 );
 
 beforeEach(() => {
   recordedOptionsProps.length = 0;
+});
+
+test('conversation links keep the base path the app is served under', () => {
+  const rowHref = (container: HTMLElement) =>
+    container.querySelector('[data-testid="recent-conversation-row"]')?.getAttribute('href');
+
+  assert.equal(rowHref(renderList([conversation('s1')], makeActions()).container), '/session/s1');
+  assert.equal(
+    rowHref(renderList([conversation('s1')], makeActions(), '/app').container),
+    '/app/session/s1',
+  );
 });
 
 test('every conversation row gets the shared session controls', () => {

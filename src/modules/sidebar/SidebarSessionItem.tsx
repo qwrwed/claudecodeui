@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { useHref } from 'react-router-dom';
 import { Archive, Check, CheckSquare, Edit2, GitBranch, Loader2, MoreHorizontal, Square, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
@@ -72,6 +73,9 @@ function SidebarSessionItem({
   t,
 }: SidebarSessionItemProps) {
   const isCompact = useCompactSidebar();
+  // Through the router so the link keeps the app's base path (e.g. /app)
+  // when it is opened in a new tab or copied.
+  const sessionHref = useHref(`/session/${session.id}`);
   const sessionView = createSessionViewModel(session, currentTime, t);
   const isSelected = selectedSession?.id === session.id;
   const compactSessionAge = formatCompactAge(sessionView.sessionTime, currentTime);
@@ -429,7 +433,7 @@ function SidebarSessionItem({
       {!isCompact && (
       <div>
         <a
-          href={`/session/${session.id}`}
+          href={sessionHref}
           role={isSelecting ? 'checkbox' : undefined}
           aria-checked={isSelecting ? isChecked : undefined}
           aria-disabled={isSelecting && !isSelectable ? true : undefined}
