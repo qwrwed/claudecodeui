@@ -1,5 +1,6 @@
 import { broadcastToConnectedClients } from '@/modules/websocket/index.js';
 
+import type { ImageAttachmentDescriptor } from '@/shared/image-attachments.js';
 import type {
   InMemorySideQuestionsStore,
   LLMProvider,
@@ -7,6 +8,7 @@ import type {
   SideQuestionEvent,
   SideQuestionRuntime,
 } from '@/shared/types.js';
+
 import { createInMemorySideQuestionsStore } from './side-questions.store.js';
 
 type SideQuestionsServiceDependencies = {
@@ -24,6 +26,8 @@ type AskInput = {
   sideQuestionId: string;
   question: string;
   model: string | null;
+  // Images sent with the question, already checked to be in the upload store.
+  images?: ImageAttachmentDescriptor[];
 };
 
 /**
@@ -176,6 +180,7 @@ export function createSideQuestionsService(dependencies: SideQuestionsServiceDep
       sessionId: input.sessionId,
       question: input.question,
       model: input.model,
+      images: input.images,
     });
 
     notify({
@@ -220,6 +225,7 @@ export function createSideQuestionsService(dependencies: SideQuestionsServiceDep
               question: input.question,
               model: input.model,
               signal: controller.signal,
+              images: input.images,
             },
             {
               delta: (text: string) => {

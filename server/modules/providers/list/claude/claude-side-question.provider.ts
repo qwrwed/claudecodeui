@@ -1,6 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 
 import { resolveClaudeCodeExecutablePath } from '@/shared/claude-cli-path.js';
+import { buildClaudeUserContent } from '@/shared/image-attachments.js';
 import { errorMessage, SIDE_QUESTION_ANSWER_SEPARATOR } from '@/shared/utils.js';
 import type {
   AnyRecord,
@@ -92,7 +93,11 @@ async function runSideQuestionQuery(
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
   const promptStream = (async function* () {
-    yield { type: 'user', message: { role: 'user', content: promptText }, parent_tool_use_id: null };
+    // Attached images go in as base64 blocks after the text, as in a normal turn.
+    const content = request.images && request.images.length > 0
+      ? await buildClaudeUserContent(promptText, request.images, request.projectPath ?? undefined)
+      : promptText;
+    yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null };
     await held;
   })();
 

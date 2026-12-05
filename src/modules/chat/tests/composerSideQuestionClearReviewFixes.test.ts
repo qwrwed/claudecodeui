@@ -74,7 +74,7 @@ test('A side question while disconnected keeps the typed text and sends no frame
   assert.equal(view.result.current.input, 'are we there yet?', 'the typed text stays in the composer');
 });
 
-test('A side question while connected clears the text but keeps an attached file', async () => {
+test('A side question with a non-image file attached is refused, keeping the text and the file', async () => {
   const { view, of } = render(true);
   const file = new File(['content'], 'note.txt', { type: 'text/plain' });
 
@@ -83,8 +83,8 @@ test('A side question while connected clears the text but keeps an attached file
 
   await act(async () => { await view.result.current.handleSendMenuChoice('sideQuestion'); });
 
-  assert.equal(of('chat.side_question').length, 1, 'the ask went through');
-  assert.equal(view.result.current.input, '', 'the text is cleared');
+  assert.equal(of('chat.side_question').length, 0, 'nothing is asked: side questions take images only');
+  assert.equal(view.result.current.input, 'what does this flag do?', 'the text is kept');
   assert.equal(view.result.current.attachedFiles.length, 1, 'the attached file is kept');
   assert.equal(view.result.current.attachedFiles[0]?.name, 'note.txt');
 });

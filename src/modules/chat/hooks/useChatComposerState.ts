@@ -864,10 +864,9 @@ export function useChatComposerState({
   // A side question never touches the session: on a successful ask, the
   // typed text is cleared the same way a sent message is, without the parts
   // (queued draft, session processing) that belong only to an actual turn.
-  // A side question cannot carry attachments, so they are left untouched — unlike a real
-  // send, which takes them. Called only when `askSideQuestion` returned
-  // `true`; a refusal (no connection) leaves the text in place too, so the
-  // user does not lose what they typed.
+  // Its images are taken by the caller, `askSideQuestionAndClear`. Called only
+  // when `askSideQuestion` returned `true`; a refusal (no connection) leaves the
+  // text in place too, so the user does not lose what they typed.
   //
   // Also ends edit mode, matching `cancelEditMessage`: a side question asked
   // while editing a sent message must not leave `editingAnchorId` set over
@@ -907,29 +906,69 @@ export function useChatComposerState({
   // keypress did nothing, with no error and no explanation. Checking it once,
   // here, means every caller gets the same `noSession` message instead of
   // each needing its own copy of the check.
+  //
+  // The files attached in the question's chat go with it. `uploaded` is for a
+  // caller that has already uploaded them (the background-work dialog); the
+  // others leave the upload to this. Only images can go, and only to Claude:
+  // anything else is refused before the upload, keeping the text and files.
   const askSideQuestionAndClear = useCallback(
-    (sessionId: string | null, text: string, scope?: string | null) => {
-      if (!supportsSideQuestions) {
+    async (
+      sessionId: string | null,
+      text: string,
+      scope: string | null = draftScopeRef.current,
+      uploaded?: { files: File[]; descriptors: unknown[] },
+    ) => {
+      const refuse = (key: string) => {
         addMessage({
           type: 'error',
-          content: t('sideQuestion.unsupported'),
+          content: t(key),
           timestamp: Date.now(),
         });
+      };
+      if (!supportsSideQuestions) {
+        refuse('sideQuestion.unsupported');
         return;
       }
       if (!sessionId) {
-        addMessage({
-          type: 'error',
-          content: t('sideQuestion.noSession'),
-          timestamp: Date.now(),
-        });
+        refuse('sideQuestion.noSession');
         return;
       }
-      if (askSideQuestion(sessionId, text, { model: currentProviderModel }, isConnected)) {
+      if (!text.trim()) {
+        return;
+      }
+      const files = uploaded?.files ?? attachmentsByScopeRef.current.get(scope) ?? NO_ATTACHED_FILES;
+      if (files.length > 0) {
+        if (files.some((file) => !file.type.startsWith('image/'))) {
+          refuse('sideQuestion.imagesOnly');
+          return;
+        }
+        if (provider !== 'claude') {
+          refuse('sideQuestion.imagesUnsupported');
+          return;
+        }
+      }
+      let images = uploaded?.descriptors;
+      if (!images && files.length > 0) {
+        try {
+          images = await uploadAttachmentFiles(files);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Unknown error';
+          console.error('File upload failed:', error);
+          addMessage({
+            type: 'error',
+            content: `Failed to upload files: ${message}`,
+            timestamp: new Date(),
+          });
+          return;
+        }
+      }
+      const options = { model: currentProviderModel, images: images as ChatAttachment[] | undefined };
+      if (askSideQuestion(sessionId, text, options, isConnected)) {
         clearComposerAfterSideQuestion(text, scope);
+        removeAttachedFiles(files);
       }
     },
-    [addMessage, askSideQuestion, clearComposerAfterSideQuestion, currentProviderModel, isConnected, supportsSideQuestions, t],
+    [addMessage, askSideQuestion, clearComposerAfterSideQuestion, currentProviderModel, isConnected, provider, removeAttachedFiles, supportsSideQuestions, t],
   );
 
   // Persist a message to send "when this finishes" and show it as the queued
@@ -1227,7 +1266,7 @@ export function useChatComposerState({
       if (!queuedSubmission && !submitOptions?.skipCommandInterception) {
         const btwMatch = currentInput.trim().match(/^\/btw(?:\s+([\s\S]*))?$/i);
         if (btwMatch) {
-          askSideQuestionAndClear(sessionKey, btwMatch[1] ?? '');
+          await askSideQuestionAndClear(sessionKey, btwMatch[1] ?? '');
           return;
         }
       }
@@ -1423,7 +1462,11 @@ export function useChatComposerState({
           return;
         }
         if (choice === 'sideQuestion') {
-          askSideQuestionAndClear(targetSessionId, currentInput, submittedScope);
+          // The files were uploaded above for the send; the question takes those.
+          await askSideQuestionAndClear(targetSessionId, currentInput, submittedScope, {
+            files: currentAttachments,
+            descriptors: uploadedAttachments,
+          });
           return;
         }
         if (choice === 'queue') {
@@ -1596,7 +1639,7 @@ export function useChatComposerState({
   const handleSendMenuChoice = useCallback(
     async (choice: 'queue' | 'steer' | 'sideQuestion' | 'send'): Promise<void> => {
       if (choice === 'sideQuestion') {
-        askSideQuestionAndClear(sessionKey, inputValueRef.current);
+        await askSideQuestionAndClear(sessionKey, inputValueRef.current);
         return;
       }
       if (choice === 'steer') {
@@ -1801,7 +1844,7 @@ export function useChatComposerState({
         // or mention instead of asking the side question.
         if (event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
           event.preventDefault();
-          askSideQuestionAndClear(sessionKey, inputValueRef.current);
+          void askSideQuestionAndClear(sessionKey, inputValueRef.current);
           return;
         }
       }

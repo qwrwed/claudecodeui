@@ -2345,7 +2345,9 @@ async function askSideQuestion(
   // `session &&` (not just `instance &&`) narrows `session` itself for the
   // rest of this block, since `instance` was read off it through a cast TS
   // cannot trace back.
-  if (session && instance && typeof instance.askSideQuestion === 'function' && !session.inputReleased) {
+  // The native call takes text alone, so a question with images always goes to the fork.
+  const hasImages = Boolean(request.images && request.images.length > 0);
+  if (session && instance && typeof instance.askSideQuestion === 'function' && !session.inputReleased && !hasImages) {
     // Counted on the session entry so `queryClaudeSDK`'s
     // `maybeReleasePromptStream` defers a release requested while this is
     // still above zero, instead of closing stdin under the question.

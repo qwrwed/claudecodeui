@@ -42,6 +42,7 @@ function buildPair(item: SideQuestion, failedText: string): [ChatMessage, ChatMe
     type: 'user',
     content: item.question,
     timestamp: item.createdAt,
+    ...(item.images && item.images.length > 0 ? { images: item.images } : {}),
     sideQuestion,
   };
   const answer: ChatMessage = {

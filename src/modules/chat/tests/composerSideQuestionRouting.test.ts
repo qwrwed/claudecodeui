@@ -63,7 +63,7 @@ const responding: SessionActivityMap = new Map([[
   { statusText: 'Writing', canInterrupt: true, startedAt: 1 },
 ]]);
 
-type Frame = { type: string; sessionId?: string; sideQuestionId?: string; question?: string; options?: { model?: string } };
+type Frame = { type: string; sessionId?: string; sideQuestionId?: string; question?: string; options?: { model?: string; attachments?: unknown[] } };
 type SendMenuChoice = 'queue' | 'sideQuestion' | 'send';
 type ComposerState = ReturnType<typeof useChatComposerState> & {
   handleSendMenuChoice: (choice: SendMenuChoice) => void | Promise<void>;
@@ -151,6 +151,11 @@ beforeEach(() => {
       const { queuedMessage } = JSON.parse(String(init.body)) as { queuedMessage: unknown };
       return new Response(JSON.stringify({ success: true, queuedMessage, appended: false }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
+    if (String(url) === '/api/assets/files' && init?.method === 'POST') {
+      const files = (init.body as FormData).getAll('files') as File[];
+      const attachments = files.map((file) => ({ path: `/assets/${file.name}`, name: file.name, mimeType: file.type }));
+      return new Response(JSON.stringify({ attachments }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
     return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
   }));
   clearQueuedMessage(SESSION.id);
@@ -202,6 +207,23 @@ test('Side question in the background-work dialog sends one chat.side_question o
   assert.equal(appendQueuedMessage.mock.calls.length, 0, 'nothing is queued');
   assert.equal(view.result.current.queuedDraft, null);
   assert.equal(view.result.current.input, '', 'the composer is cleared');
+});
+
+test('Side question from the send menu takes the pasted image with it and out of the composer', async () => {
+  const { view, of } = render({ isLoading: true, processingSessions: responding });
+  const image = new File(['png'], 'pasted.png', { type: 'image/png' });
+  await act(async () => {
+    view.result.current.setInput('what is in this picture?');
+    view.result.current.setAttachedFiles([image]);
+  });
+
+  await choose(view, 'sideQuestion');
+
+  const frames = of('chat.side_question');
+  assertOneSideQuestion(frames, 'what is in this picture?');
+  assert.deepEqual(frames[0]?.options?.attachments, [{ path: '/assets/pasted.png', name: 'pasted.png', mimeType: 'image/png' }]);
+  assert.deepEqual(view.result.current.attachedFiles, [], 'the image left the composer');
+  assert.equal(view.result.current.input, '');
 });
 
 test('Queue from the send menu over background work queues without opening the dialog', async () => {

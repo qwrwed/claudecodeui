@@ -455,6 +455,18 @@ function handleChatSideQuestion(
   const options = (data.options ?? {}) as AnyRecord;
   const model = typeof options.model === 'string' && options.model.trim() ? options.model.trim() : null;
 
+  // Only Claude's side questions can take images, and none can take other files;
+  // refused rather than dropped, so the asker never gets an answer that ignored them.
+  const attachments = readVerifiedAttachments(options);
+  if (attachments.some((descriptor) => !isImageAttachmentDescriptor(descriptor))) {
+    sendSideQuestionError(ws, sessionId, sideQuestionId, 'Side questions can take images only, not other files.');
+    return;
+  }
+  if (attachments.length > 0 && provider !== 'claude') {
+    sendSideQuestionError(ws, sessionId, sideQuestionId, `Provider "${provider}" side questions cannot take images.`);
+    return;
+  }
+
   // Not awaited: the frame is accepted as soon as the question is admitted,
   // and the answer streams in through started/delta/done/error broadcasts.
   // `ask` resolves on every runtime/provider failure (an `error` outcome),
@@ -472,6 +484,7 @@ function handleChatSideQuestion(
         sideQuestionId,
         question,
         model,
+        ...(attachments.length > 0 ? { images: attachments } : {}),
       },
       dependencies.runtime,
     )
@@ -833,7 +846,7 @@ function handlePermissionResponse(data: AnyRecord, dependencies: ChatWebSocketDe
  *
  * Inbound protocol (client to server):
  * - `chat.send`                { sessionId, content, options? }
- * - `chat.side_question`       { sessionId, sideQuestionId, question, options?: { model? } }
+ * - `chat.side_question`       { sessionId, sideQuestionId, question, options?: { model?, attachments? } }
  * - `chat.steer`               { sessionId, messageId, content, options? }
  * - `chat.abort`               { sessionId }
  * - `chat.stop-task`           { sessionId, taskId }

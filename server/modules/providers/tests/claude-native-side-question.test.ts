@@ -316,6 +316,22 @@ test('mid-turn: a throw from the live query resolves as an error outcome, never 
   });
 });
 
+test('mid-turn: a question with images goes to the fork, since the live query takes text alone', { concurrency: false }, async () => {
+  let nativeCalls = 0;
+  const native: NativeAsk = async () => {
+    nativeCalls += 1;
+    return { response: NATIVE_ANSWER, synthetic: false };
+  };
+  const fork = createForkQuery();
+  await withMidTurnRun(native, async (cwd) => {
+    const request = { ...makeRequest(cwd), images: [{ path: 'pasted.png', mimeType: 'image/png' }] };
+    const { outcome } = await ask(request, fork.createQuery);
+    assert.equal(nativeCalls, 0, 'the live query is not asked');
+    assert.equal(fork.calls(), 1, 'the fork answers');
+    assert.deepEqual(outcome, { status: 'done', answer: FORK_ANSWER });
+  });
+});
+
 test('a live query without askSideQuestion falls back to the fork', { concurrency: false }, async () => {
   const fork = createForkQuery();
   await withMidTurnRun(undefined, async (cwd) => {

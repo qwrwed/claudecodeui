@@ -171,7 +171,7 @@ function ChatMessageImage({ image, projectId }: { image: ChatImage; projectId?: 
  * rounded square cards shown above the message bubble. Each thumbnail
  * expands to a fullscreen lightbox on click.
  *
- * Rendered by chat's MessageComponent for the images attached to a user turn.
+ * Rendered by chat's MessageComponent for the images attached to a user turn or a side question.
  */
 export default function ChatMessageImages({ images, projectId }: ChatMessageImagesProps) {
   if (!images || images.length === 0) {

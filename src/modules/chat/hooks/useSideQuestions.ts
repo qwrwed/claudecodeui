@@ -10,7 +10,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 import { api } from '@/shared/api';
-import type { SideQuestion, SideQuestionEvent } from '@/shared/types';
+import type { ChatAttachment, SideQuestion, SideQuestionEvent } from '@/shared/types';
 
 type Listener = () => void;
 
@@ -64,11 +64,13 @@ export const sideQuestionStore = {
     sessionId,
     question,
     createdAt,
+    images,
   }: {
     id: string;
     sessionId: string;
     question: string;
     createdAt: string;
+    images?: ChatAttachment[];
   }): void {
     upsert(sessionId, {
       id,
@@ -80,6 +82,7 @@ export const sideQuestionStore = {
       model: null,
       createdAt,
       finishedAt: null,
+      ...(images ? { images } : {}),
     });
   },
 
@@ -176,14 +179,14 @@ export function useAskSideQuestion(
 ): (
   sessionId: string | null,
   question: string,
-  options?: { model?: string },
+  options?: { model?: string; images?: ChatAttachment[] },
   isConnected?: boolean,
 ) => boolean {
   return useCallback(
     (
       sessionId: string | null,
       question: string,
-      options?: { model?: string },
+      options?: { model?: string; images?: ChatAttachment[] },
       isConnected = true,
     ): boolean => {
       const trimmed = question.trim();
@@ -191,7 +194,8 @@ export function useAskSideQuestion(
 
       const sideQuestionId = newSideQuestionId();
       const createdAt = new Date().toISOString();
-      sideQuestionStore.begin({ id: sideQuestionId, sessionId, question: trimmed, createdAt });
+      const images = options?.images && options.images.length > 0 ? options.images : undefined;
+      sideQuestionStore.begin({ id: sideQuestionId, sessionId, question: trimmed, createdAt, images });
 
       const frame: Record<string, unknown> = {
         type: 'chat.side_question',
@@ -199,7 +203,11 @@ export function useAskSideQuestion(
         sideQuestionId,
         question: trimmed,
       };
-      if (options?.model) frame.options = { model: options.model };
+      const frameOptions: Record<string, unknown> = {};
+      if (options?.model) frameOptions.model = options.model;
+      // Already uploaded; the server checks they are in its upload store.
+      if (images) frameOptions.attachments = images;
+      if (Object.keys(frameOptions).length > 0) frame.options = frameOptions;
       sendMessage(frame);
       return true;
     },

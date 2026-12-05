@@ -267,7 +267,9 @@
     "failed": "The side question failed.",
     "dismiss": "Dismiss",
     "unsupported": "This provider cannot answer side questions.",
-    "noSession": "Side questions need an existing chat; this one has not started yet."
+    "noSession": "Side questions need an existing chat; this one has not started yet.",
+    "imagesOnly": "Side questions can take images, but not other files. Remove the other files, or send it as a message.",
+    "imagesUnsupported": "This provider's side questions cannot take images. Remove them, or send it as a message."
   },
   "sendMenu": {
     "trigger": "Send options",

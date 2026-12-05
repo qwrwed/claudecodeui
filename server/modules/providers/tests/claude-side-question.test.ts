@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import { askClaudeSideQuestion } from '@/modules/providers/list/claude/claude-side-question.provider.js';
@@ -465,4 +468,32 @@ test('a createQuery that throws resolves to an error outcome instead of rejectin
     liveTasks: [],
   });
   assert.equal(settled.status, 'error');
+});
+
+test('images sent with the question reach the fork as base64 blocks after the text', { timeout: 5000 }, async () => {
+  const projectPath = await mkdtemp(path.join(os.tmpdir(), 'side-question-images-'));
+  try {
+    // A 1x1 PNG.
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    await writeFile(path.join(projectPath, 'pasted.png'), png);
+    const { script, outcome } = startFork({
+      request: { projectPath, images: [{ path: 'pasted.png', mimeType: 'image/png' }] },
+    });
+    await waitFor(() => script.promptMessages.length === 1);
+    const content = (script.promptMessages[0] as { message: { content: AnyRecord[] } }).message.content;
+
+    assert.ok(Array.isArray(content), 'the prompt is a list of blocks');
+    assert.equal(content[0]!.type, 'text');
+    assert.ok(String(content[0]!.text).includes(QUESTION));
+    assert.deepEqual(content[1], {
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/png', data: png.toString('base64') },
+    });
+
+    script.emit(assistantText('A dot.'));
+    script.emit(result('success', 'A dot.'));
+    await outcome;
+  } finally {
+    await rm(projectPath, { recursive: true, force: true });
+  }
 });

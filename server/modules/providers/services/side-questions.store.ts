@@ -12,7 +12,7 @@ export function createInMemorySideQuestionsStore(): InMemorySideQuestionsStore {
   const questions = new Map<string, SideQuestion>();
 
   return {
-    create({ id, sessionId, question, model }) {
+    create({ id, sessionId, question, model, images }) {
       const now = new Date().toISOString();
       const sideQuestion: SideQuestion = {
         id,
@@ -24,6 +24,7 @@ export function createInMemorySideQuestionsStore(): InMemorySideQuestionsStore {
         model,
         createdAt: now,
         finishedAt: null,
+        ...(images && images.length > 0 ? { images } : {}),
       };
       questions.set(id, sideQuestion);
       return sideQuestion;

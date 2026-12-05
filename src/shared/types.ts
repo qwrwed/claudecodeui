@@ -521,6 +521,8 @@ export type SideQuestion = {
   createdAt: string;
   /** ISO timestamp, set once the fork reaches `done` or `error`. */
   finishedAt: string | null;
+  /** Uploaded images sent with the question, shown above it in its card. Absent when none. */
+  images?: ChatAttachment[];
 };
 
 /** One `side_question` chat socket event broadcast to every connected chat client as a side question's fork progresses, so another tab or a reconnected one sees it too. */

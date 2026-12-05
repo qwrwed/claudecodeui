@@ -1,6 +1,8 @@
 import type { IncomingMessage } from 'node:http';
 import type { Readable } from 'node:stream';
 
+import type { ImageAttachmentDescriptor } from '@/shared/image-attachments.js';
+
 //----------------- HTTP RESPONSE SHAPES ------------
 /**
  * Canonical success envelope used by backend APIs that return a structured payload.
@@ -280,6 +282,8 @@ export type SideQuestion = {
   model: string | null;
   createdAt: string;        // ISO
   finishedAt: string | null;
+  // Images attached to the question, already checked to be in the upload store. Absent when none.
+  images?: ImageAttachmentDescriptor[];
 };
 
 /**
@@ -317,6 +321,10 @@ export type SideQuestionRequest = {
   question: string;
   model: string | null;     // what the client asked for
   signal: AbortSignal;
+  // Images to send with the question, already checked to be in the upload
+  // store. Only the read-only fork can carry them: the SDK's native
+  // `askSideQuestion` takes text alone.
+  images?: ImageAttachmentDescriptor[];
 };
 
 /**
@@ -366,6 +374,7 @@ export type InMemorySideQuestionsStore = {
     sessionId: string;
     question: string;
     model: string | null;
+    images?: ImageAttachmentDescriptor[];
   }): SideQuestion;
   /** The whole question, whatever its status, or null once deleted. */
   getById(id: string): SideQuestion | null;

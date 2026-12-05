@@ -156,6 +156,11 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                 <SideQuestionDismissButton label={t('sideQuestion.dismiss')} onDismiss={handleDismissSideQuestion} />
               )}
             </div>
+            {message.images && message.images.length > 0 && (
+              <div className="mt-1.5">
+                <ChatMessageImages images={message.images} projectId={selectedProject?.projectId} />
+              </div>
+            )}
             <div className="mt-1.5 flex justify-end">
               <div
                 dir="auto"

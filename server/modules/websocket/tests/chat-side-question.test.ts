@@ -10,6 +10,7 @@ import { sideQuestionsService } from '@/modules/providers/index.js';
 import { handleChatConnection } from '@/modules/websocket/services/chat-websocket.service.js';
 import { chatRunRegistry } from '@/modules/websocket/services/chat-run-registry.service.js';
 import { connectedClients } from '@/modules/websocket/services/websocket-state.service.js';
+import { getGlobalImageAssetsDir } from '@/shared/image-attachments.js';
 import type { SideQuestionOutcome, SideQuestionRequest, SideQuestionSink } from '@/shared/types.js';
 
 const SESSION_ID = 'side-question-socket-session';
@@ -475,6 +476,55 @@ test('a 4th concurrent side question in one session is refused while 3 run; anot
 
     assert.equal(asks.length, 5, 'the freed slot admits the next question');
     assert.equal(sideQuestionsService.getById('sq-5')?.status, 'running');
+  });
+});
+
+test('images in the upload store reach the runtime and the stored question; others are dropped', { timeout: 5000 }, async () => {
+  await withGateway(async ({ asker, asks }) => {
+    const image = { path: path.join(getGlobalImageAssetsDir(), 'pasted.png'), mimeType: 'image/png' };
+    sendSideQuestion(asker, {
+      sideQuestionId: 'sq-image',
+      question: 'what is in this picture?',
+      options: { attachments: [image, { path: '/etc/outside.png', mimeType: 'image/png' }] },
+    });
+    await settle();
+
+    assert.equal(asks.length, 1);
+    assert.deepEqual(asks[0].request.images, [image]);
+    assert.deepEqual(sideQuestionsService.getById('sq-image')?.images, [image]);
+  });
+});
+
+test('a side question with a non-image file is refused before it starts', { timeout: 5000 }, async () => {
+  await withGateway(async ({ asker, asks }) => {
+    sendSideQuestion(asker, {
+      sideQuestionId: 'sq-file',
+      question: 'what is in this file?',
+      options: { attachments: [{ path: path.join(getGlobalImageAssetsDir(), 'notes.txt'), mimeType: 'text/plain' }] },
+    });
+    await settle();
+
+    assert.equal(asks.length, 0);
+    assert.equal(sideQuestionsService.getById('sq-file'), null);
+    const frames = sideQuestionFrames(asker, 'sq-file');
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].phase, 'error');
+  });
+});
+
+test('a codex side question with an image is refused before it starts', { timeout: 5000 }, async () => {
+  await withGateway(async ({ asker, asks }) => {
+    sendSideQuestion(asker, {
+      sessionId: CODEX_SESSION_ID,
+      sideQuestionId: 'sq-codex-image',
+      question: 'codex, what is in this picture?',
+      options: { attachments: [{ path: path.join(getGlobalImageAssetsDir(), 'pasted.png'), mimeType: 'image/png' }] },
+    });
+    await settle();
+
+    assert.equal(asks.length, 0);
+    assert.equal(sideQuestionsService.getById('sq-codex-image'), null);
+    assert.equal(sideQuestionFrames(asker, 'sq-codex-image')[0]?.phase, 'error');
   });
 });
 
