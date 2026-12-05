@@ -31,6 +31,8 @@ type WorkspaceMainProps = {
   onShowSettings: (tab?: SettingsMainTab) => void;
   externalMessageUpdate: number;
   newSessionTrigger: number;
+  /** Opens a new chat in the selected project — used by the chat's `/clear`. */
+  onStartNewChat: () => void;
   /** Switches the app to another project — used by the git panel's Worktrees view. */
   onProjectSelect: (project: Project) => void;
   /** Silently re-syncs the sidebar project list after worktree projects change. */
@@ -55,6 +57,7 @@ function WorkspaceMain({
   onShowSettings,
   externalMessageUpdate,
   newSessionTrigger,
+  onStartNewChat,
   onProjectSelect,
   onProjectsRefresh,
   onRenameSession,
@@ -174,6 +177,7 @@ function WorkspaceMain({
                 sendByCtrlEnter={sendByCtrlEnter}
                 externalMessageUpdate={externalMessageUpdate}
                 newSessionTrigger={newSessionTrigger}
+                onStartNewChat={onStartNewChat}
                 onShowAllTasks={tasksEnabled ? showAllTasks : null}
               />
             </WorkspaceErrorBoundary>

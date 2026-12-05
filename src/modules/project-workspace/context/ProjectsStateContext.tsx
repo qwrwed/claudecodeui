@@ -23,6 +23,7 @@ type ProjectMainState = Pick<
   | 'openSettings'
   | 'externalMessageUpdate'
   | 'newSessionTrigger'
+  | 'handleNewSession'
   | 'registerOptimisticSession'
   | 'handleProjectSelect'
   | 'refreshProjectsSilently'
@@ -95,6 +96,7 @@ export function ProjectsStateProvider({
       openSettings: state.openSettings,
       externalMessageUpdate: state.externalMessageUpdate,
       newSessionTrigger: state.newSessionTrigger,
+      handleNewSession: state.handleNewSession,
       registerOptimisticSession: state.registerOptimisticSession,
       handleProjectSelect: state.handleProjectSelect,
       refreshProjectsSilently: state.refreshProjectsSilently,
@@ -103,6 +105,7 @@ export function ProjectsStateProvider({
     [
       state.activeTab,
       state.externalMessageUpdate,
+      state.handleNewSession,
       state.handleProjectSelect,
       state.isLoadingProjects,
       state.newSessionTrigger,

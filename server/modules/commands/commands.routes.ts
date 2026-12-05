@@ -199,7 +199,7 @@ const builtInCommands = [
   },
   {
     name: "/clear",
-    description: "Clear this session's context and keep its history",
+    description: "Open a new chat with fresh context; this chat stays in the sidebar",
     namespace: "builtin",
     metadata: { type: "builtin" },
   },
@@ -451,9 +451,9 @@ Custom commands can be created in:
     };
   },
 
-  // The session itself is cleared by the client through the providers
-  // module's clear-context route, which owns sessions; this only names the
-  // action, like "/config" does for the settings screen.
+  // The client acts on it by opening a new chat in the project, as the
+  // terminal's `/clear` starts a new session; this only names the action,
+  // like "/config" does for the settings screen.
   "/clear": async () => {
     return {
       type: "builtin",

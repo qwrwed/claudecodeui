@@ -21,11 +21,18 @@ function ProjectMainRegion({
     openSettings,
     externalMessageUpdate,
     newSessionTrigger,
+    handleNewSession,
     registerOptimisticSession,
     handleProjectSelect,
     refreshProjectsSilently,
     renameSession,
   } = useProjectMainState();
+
+  const handleStartNewChat = useCallback(() => {
+    if (selectedProject) {
+      handleNewSession(selectedProject);
+    }
+  }, [handleNewSession, selectedProject]);
 
   const handleOpenSidebar = useCallback(() => {
     setSidebarOpen(true);
@@ -65,6 +72,7 @@ function ProjectMainRegion({
       onShowSettings={openSettings}
       externalMessageUpdate={externalMessageUpdate}
       newSessionTrigger={newSessionTrigger}
+      onStartNewChat={handleStartNewChat}
       onProjectSelect={handleProjectSelect}
       onProjectsRefresh={handleProjectsRefresh}
       onRenameSession={renameSession}

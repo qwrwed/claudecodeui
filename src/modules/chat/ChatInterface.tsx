@@ -46,6 +46,8 @@ type ChatInterfaceProps = {
   sendByCtrlEnter?: boolean;
   externalMessageUpdate?: number;
   newSessionTrigger?: number;
+  /** Opens a new chat in this project; `/clear` and the clear-context button run it. */
+  onStartNewChat?: () => void;
   onTaskClick?: (...args: unknown[]) => void;
   onShowAllTasks?: (() => void) | null;
 };
@@ -70,6 +72,7 @@ function ChatInterface({
   sendByCtrlEnter,
   externalMessageUpdate,
   newSessionTrigger,
+  onStartNewChat,
   onShowAllTasks,
 }: ChatInterfaceProps) {
   const { tasksEnabled, isTaskMasterInstalled } = useTasksSettings();
@@ -191,45 +194,29 @@ function ChatInterface({
   }, [setCurrentSessionId, onSessionEstablished, onNavigateToSession]);
 
   /**
-   * Clears the open session's context: the conversation stays on screen, with
-   * a divider where the clear happened, and the next message starts fresh.
+   * Clears the context the way the terminal's `/clear` does: a new chat in
+   * this project. Its first message starts a new Claude session under the new
+   * chat's own id, so the two ids match. The chat being left stays as it was,
+   * in the sidebar.
    */
-  const handleClearContext = useCallback(async () => {
-    const sessionId = currentSessionId || selectedSession?.id;
+  const handleClearContext = useCallback(() => {
     if (!supportsContextClearing) {
       addMessage({ type: 'assistant', content: t('misc.clearContextUnsupported'), timestamp: Date.now() });
       return;
     }
-    // A chat that has not sent its first message has no context yet.
-    if (!sessionId) {
+    // A chat that has not sent its first message is already a new chat.
+    if (!(currentSessionId || selectedSession?.id)) {
       addMessage({ type: 'assistant', content: t('misc.clearContextEmpty'), timestamp: Date.now() });
       return;
     }
 
-    try {
-      const response = await api.clearSessionContext(sessionId);
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(payload?.error?.message || payload?.message || `HTTP ${response.status}`);
-      }
-      if (!payload?.data?.cleared) {
-        addMessage({ type: 'assistant', content: t('misc.clearContextEmpty'), timestamp: Date.now() });
-        return;
-      }
-      // The counter described the context that was just left behind.
-      setTokenBudget(null);
-      // Brings in the divider the server now ends the history with.
-      await requestLatestMessages(sessionId, true);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      addMessage({ type: 'error', content: t('misc.clearContextFailed', { message }), timestamp: Date.now() });
-    }
-  }, [addMessage, currentSessionId, requestLatestMessages, selectedSession?.id, setTokenBudget, supportsContextClearing, t]);
+    onStartNewChat?.();
+  }, [addMessage, currentSessionId, onStartNewChat, selectedSession?.id, supportsContextClearing, t]);
 
   // The button asks first: unlike a typed `/clear`, a click can be a slip.
   const handleClearContextClick = useCallback(() => {
     if (window.confirm(t('misc.clearContextConfirm'))) {
-      void handleClearContext();
+      handleClearContext();
     }
   }, [handleClearContext, t]);
 
